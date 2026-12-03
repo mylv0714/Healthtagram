@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 /// 코치 목소리.
 /// 기기 TTS 대신 신경망 음성으로 미리 녹음·마스터링한 클립 팩을 재생한다.
 /// (`assets/voice/{pack}/NNN.ogg`, 문구 목록은 `assets/voice/manifest.json`)
-enum VoicePack { power, hype, calm, device }
+enum VoicePack { hype, power, calm, device }
 
 extension VoicePackX on VoicePack {
   String get label => const {

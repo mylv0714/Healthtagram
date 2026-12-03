@@ -43,6 +43,14 @@ void main() {
     }
   });
 
+  test('default voice is 텐션 코치, old saved settings move to it once', () {
+    expect(CoachSettings().voicePack, VoicePack.hype);
+    final old = CoachSettings()..loadJson({'voice': 'power'}); // v 없는 예전 설정
+    expect(old.voicePack, VoicePack.hype);
+    final chosen = CoachSettings()..loadJson({'voice': 'power', 'v': 2}); // 새 버전에서 직접 고른 값은 유지
+    expect(chosen.voicePack, VoicePack.power);
+  });
+
   test('coach settings round-trip through json', () {
     final s = CoachSettings()
       ..voicePack = VoicePack.hype

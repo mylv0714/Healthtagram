@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -17,10 +19,32 @@ import io.flutter.plugin.common.MethodChannel
  *  - 무음 오디오 트랙(USAGE_MEDIA, 반복): 안드로이드는 "최근에 미디어를 재생 중인 앱"에
  *    이어폰 버튼을 보내는데, 짧은 음성 클립만으로는 재생 중인 앱으로 잡히지 않는다.
  *    오디오 포커스를 요청하지 않으므로 듣던 음악은 끊기지 않는다.
+ *  - 음악 앱은 곡이 바뀔 때마다 재생을 새로 시작해 버튼을 가져가므로,
+ *    운동 중에는 몇 초마다 무음 트랙을 다시 재생해 이어폰 버튼을 코치 쪽으로 되찾는다.
  */
 class MainActivity : AudioServiceActivity() {
     private var cpuLock: PowerManager.WakeLock? = null
     private var silence: AudioTrack? = null
+    private val handler = Handler(Looper.getMainLooper())
+
+    /** 운동 중 주기적으로 버튼 제어권 되찾기 */
+    private val reclaimLoop = object : Runnable {
+        override fun run() {
+            val t = silence ?: return
+            try {
+                // 잠깐 멈췄다 다시 재생하면 안드로이드가 '새로 재생을 시작한 앱'으로 본다
+                t.pause()
+                handler.postDelayed({
+                    try {
+                        silence?.play()
+                    } catch (_: Exception) {
+                    }
+                }, RESUME_GAP_MS)
+            } catch (_: Exception) {
+            }
+            handler.postDelayed(this, RECLAIM_EVERY_MS)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -80,6 +104,8 @@ class MainActivity : AudioServiceActivity() {
             track.setLoopPoints(0, samples.size, -1)
             track.play()
             silence = track
+            handler.removeCallbacks(reclaimLoop)
+            handler.postDelayed(reclaimLoop, RECLAIM_EVERY_MS)
         } catch (e: Exception) {
             silence = null
         }
@@ -91,6 +117,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun stopSilence() {
+        handler.removeCallbacks(reclaimLoop)
         silence?.let {
             try {
                 it.stop()
@@ -110,5 +137,10 @@ class MainActivity : AudioServiceActivity() {
     override fun onDestroy() {
         releaseAll()
         super.onDestroy()
+    }
+
+    companion object {
+        private const val RECLAIM_EVERY_MS = 4000L
+        private const val RESUME_GAP_MS = 120L
     }
 }

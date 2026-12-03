@@ -13,7 +13,7 @@ class VoiceSpeaker implements Speaker {
   final TtsSpeaker tts;
   VoiceSpeaker(this.tts);
 
-  VoicePack pack = VoicePack.power;
+  VoicePack pack = VoicePack.hype;
   double _rate = 0.55;
 
   /// 숫자·카운트다운: 음악을 건드리지 않음 (짧고 크게 마스터링되어 있음)

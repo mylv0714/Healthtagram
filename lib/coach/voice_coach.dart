@@ -20,7 +20,8 @@ class CoachSettings extends ChangeNotifier {
   bool _autoStartNext = true;
   bool _haptics = true;
   double _speechRate = 0.55;
-  VoicePack _voicePack = VoicePack.power;
+  /// 기본 목소리: 텐션 코치 (실사용 피드백, 2026-12-04)
+  VoicePack _voicePack = VoicePack.hype;
 
   CountMode get mode => _mode;
   Tempo get tempo => _tempo;
@@ -46,6 +47,7 @@ class CoachSettings extends ChangeNotifier {
         'haptics': _haptics,
         'rate': _speechRate,
         'voice': _voicePack.name,
+        'v': 2,
       };
 
   void loadJson(Map<String, dynamic> j) {
@@ -55,7 +57,8 @@ class CoachSettings extends ChangeNotifier {
     _autoStartNext = j['autoStartNext'] as bool? ?? _autoStartNext;
     _haptics = j['haptics'] as bool? ?? _haptics;
     _speechRate = (j['rate'] as num?)?.toDouble() ?? _speechRate;
-    _voicePack = VoicePack.values.asNameMap()[j['voice']] ?? _voicePack;
+    // v2 이전 설정은 기본 목소리가 파워 트레이너였으므로 한 번 텐션 코치로 옮긴다
+    _voicePack = j['v'] == null ? VoicePack.hype : (VoicePack.values.asNameMap()[j['voice']] ?? _voicePack);
     notifyListeners();
   }
 
