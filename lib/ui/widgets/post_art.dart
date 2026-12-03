@@ -222,12 +222,20 @@ class CheckInArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = c.method.color;
-    final photo = c.photoPath != null && File(c.photoPath!).existsSync() ? File(c.photoPath!) : null;
+    final local = c.photoPath != null && File(c.photoPath!).existsSync() ? File(c.photoPath!) : null;
+    final ImageProvider? photo = local != null
+        ? ResizeImage(FileImage(local), width: compact ? 300 : 1080)
+        : (c.photoUrl != null ? ResizeImage(NetworkImage(c.photoUrl!), width: compact ? 300 : 1080) : null);
     return ClipRRect(
       borderRadius: BorderRadius.circular(compact ? 3 : 24),
       child: Stack(fit: StackFit.expand, children: [
         if (photo != null) ...[
-          Image.file(photo, fit: BoxFit.cover, cacheWidth: compact ? 300 : 1080),
+          Image(
+            image: photo,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => const ColoredBox(color: AppColors.surface2),
+            loadingBuilder: (_, child, p) => p == null ? child : const ColoredBox(color: AppColors.surface2),
+          ),
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(

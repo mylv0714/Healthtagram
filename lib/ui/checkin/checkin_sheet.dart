@@ -7,9 +7,11 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../data/app_store.dart';
 import '../../data/checkins.dart';
-import '../../data/mock_data.dart';
+import '../../data/backend.dart';
+import '../../data/community.dart';
 import '../../models/checkin.dart';
 import '../../theme/app_theme.dart';
+import '../auth/auth_screen.dart';
 import '../widgets/common.dart';
 import '../widgets/post_art.dart';
 
@@ -53,7 +55,7 @@ class CheckInChip extends StatelessWidget {
 /// 출석 인증 진입점. 오늘 이미 했으면 결과(공유) 화면을 연다.
 Future<void> checkInSheet(BuildContext context) async {
   final today = CheckIns.I.today;
-  if (today != null) return _doneSheet(context, today);
+  if (today != null && !(CheckIns.I.todayLocalOnly && Backend.I.signedIn)) return _doneSheet(context, today);
   final c = await showModalBottomSheet<CheckIn>(
     context: context,
     isScrollControlled: true,
@@ -109,20 +111,34 @@ class _MethodSheetState extends State<_MethodSheet> {
     });
     final pos = await _position();
     if (pos == null || !mounted) return;
+    // 부정 방지 ①: 가짜 위치(모의 위치) 앱
+    if (pos.isMocked) return _fail('가짜 위치(모의 위치) 앱이 켜져 있어요.\n끄고 다시 인증해 주세요');
     var gym = CheckIns.I.gym;
     if (gym == null) {
       // 처음이면 지금 위치를 내 헬스장으로 등록
       final name = await _askGymName(context);
       if (name == null || !mounted) return _fail('헬스장을 등록하면 다음부터 도착만 해도 인증돼요');
       gym = Gym(name, pos.latitude, pos.longitude);
-      CheckIns.I.setGym(gym);
+      await CheckIns.I.setGym(gym);
     }
     final dist = Geolocator.distanceBetween(pos.latitude, pos.longitude, gym.lat, gym.lng).round();
     if (dist > CheckIns.radiusM) {
       return _fail('${gym.name}에서 ${_km(dist)} 떨어져 있어요.\n헬스장 ${CheckIns.radiusM}m 안에서 인증할 수 있어요', distance: dist);
     }
-    final c = CheckIns.I.add(method: CheckInMethod.gps, gymName: gym.name, distanceM: dist);
-    if (mounted) Navigator.pop(context, c);
+    // 부정 방지 ②: 로그인 상태면 서버가 좌표로 거리를 다시 계산하고 시각을 정한다
+    try {
+      final c = await CheckIns.I.add(
+        method: CheckInMethod.gps,
+        gymName: gym.name,
+        distanceM: dist,
+        lat: pos.latitude,
+        lng: pos.longitude,
+        mocked: pos.isMocked,
+      );
+      if (mounted) Navigator.pop(context, c);
+    } on CheckInError catch (e) {
+      _fail(e.message, distance: e.distance);
+    }
   }
 
   Future<void> _photo() async {
@@ -131,12 +147,17 @@ class _MethodSheetState extends State<_MethodSheet> {
       _msg = null;
     });
     try {
+      // 부정 방지 ③: 갤러리가 아닌 카메라로 지금 찍은 사진만
       final x = await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 1440, imageQuality: 85);
       if (x == null) return _fail('사진을 찍으면 시간 도장이 찍혀 인증돼요');
+      final shot = await File(x.path).lastModified();
+      if (DateTime.now().difference(shot).inMinutes.abs() > 3) return _fail('방금 찍은 사진만 인증할 수 있어요');
       final dir = await getApplicationDocumentsDirectory();
       final saved = await File(x.path).copy('${dir.path}/checkin_${DateTime.now().millisecondsSinceEpoch}.jpg');
-      final c = CheckIns.I.add(method: CheckInMethod.photo, gymName: CheckIns.I.gym?.name ?? '헬스장', photoPath: saved.path);
+      final c = await CheckIns.I.add(method: CheckInMethod.photo, gymName: CheckIns.I.gym?.name ?? '헬스장', photoPath: saved.path);
       if (mounted) Navigator.pop(context, c);
+    } on CheckInError catch (e) {
+      _fail(e.message);
     } catch (e) {
       _fail('카메라를 열 수 없어요');
     }
@@ -148,7 +169,8 @@ class _MethodSheetState extends State<_MethodSheet> {
     if (pos == null || !mounted) return;
     final name = await _askGymName(context, initial: CheckIns.I.gym?.name);
     if (name == null) return _fail('취소했어요');
-    CheckIns.I.setGym(Gym(name, pos.latitude, pos.longitude));
+    await CheckIns.I.setGym(Gym(name, pos.latitude, pos.longitude));
+    if (!mounted) return;
     setState(() {
       _busy = false;
       _msg = '$name 위치를 여기로 바꿨어요. 다시 인증해 주세요';
@@ -349,7 +371,9 @@ class _DoneSheet extends StatefulWidget {
 
 class _DoneSheetState extends State<_DoneSheet> {
   late final _caption = TextEditingController(text: widget.c.caption.isNotEmpty ? widget.c.caption : _defaultCaption());
-  late final Set<String> _crews = {...widget.c.crews.isNotEmpty ? widget.c.crews : [if (myCrews.isNotEmpty) myCrews.first.name]};
+  late final Set<String> _crews = {...widget.c.crews.isNotEmpty ? widget.c.crews : [if (Community.I.myCrews.isNotEmpty) Community.I.myCrews.first.id]};
+  bool _busy = false;
+  String? _error;
 
   String _defaultCaption() {
     final h = widget.c.time.hour;
@@ -363,12 +387,34 @@ class _DoneSheetState extends State<_DoneSheet> {
     super.dispose();
   }
 
-  void _share() {
-    AppStore.shareCheckIn(widget.c, caption: _caption.text.trim(), crews: _crews.toList());
+  Future<void> _share() async {
+    if (!await AuthScreen.ensure(context)) return;
+    if (CheckIns.I.todayLocalOnly) {
+      // 로그인 전에 기기에만 한 인증 → 서버에 다시 인증해야 공유할 수 있다
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final c = CheckIns.I.today ?? widget.c;
+    final caption = _caption.text.trim();
+    final err = await Community.I.shareCheckIn(c, caption, _crews.toList());
+    if (!mounted) return;
+    if (err != null) {
+      setState(() {
+        _busy = false;
+        _error = err;
+      });
+      return;
+    }
+    CheckIns.I.update(c.copyWith(shared: true, caption: caption, crews: _crews.toList()));
+    final names = [for (final id in _crews) Community.I.crew(id)?.name].whereType<String>();
     Navigator.pop(context);
     AppStore.tab.value = 2;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(_crews.isEmpty ? '피드에 출석 인증을 올렸어요' : '피드와 ${_crews.join(', ')}에 출석 인증을 올렸어요')),
+      SnackBar(content: Text(names.isEmpty ? '피드에 출석 인증을 올렸어요' : '피드와 ${names.join(', ')}에 출석 인증을 올렸어요')),
     );
   }
 
@@ -412,28 +458,45 @@ class _DoneSheetState extends State<_DoneSheet> {
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
                 ),
               ),
+              if (Community.I.myCrews.isNotEmpty) ...[
               const SizedBox(height: 14),
               const Text('크루에도 인증', style: AppText.label),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final cr in myCrews)
+                for (final cr in Community.I.myCrews)
                   Pressable(
-                    onTap: () => setState(() => _crews.contains(cr.name) ? _crews.remove(cr.name) : _crews.add(cr.name)),
+                    onTap: () => setState(() => _crews.contains(cr.id) ? _crews.remove(cr.id) : _crews.add(cr.id)),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 160),
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
-                        color: _crews.contains(cr.name) ? AppColors.lime.withValues(alpha: 0.14) : AppColors.surface2,
+                        color: _crews.contains(cr.id) ? AppColors.lime.withValues(alpha: 0.14) : AppColors.surface2,
                         borderRadius: BorderRadius.circular(100),
-                        border: Border.all(color: _crews.contains(cr.name) ? AppColors.lime : Colors.transparent),
+                        border: Border.all(color: _crews.contains(cr.id) ? AppColors.lime : Colors.transparent),
                       ),
                       child: Text('${cr.emblem} ${cr.name}',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _crews.contains(cr.name) ? AppColors.lime : AppColors.sub)),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _crews.contains(cr.id) ? AppColors.lime : AppColors.sub)),
                     ),
                   ),
               ]),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!, style: const TextStyle(color: AppColors.fire, fontWeight: FontWeight.w600)),
+              ],
               const SizedBox(height: 20),
-              PrimaryButton('피드에 인증 올리기', icon: Icons.send_rounded, gradient: AppGradients.lime, onTap: _share),
+              if (CheckIns.I.todayLocalOnly && Backend.I.signedIn)
+                PrimaryButton('계정으로 다시 인증하기', icon: Icons.where_to_vote_rounded, gradient: AppGradients.lime, onTap: () {
+                  Navigator.pop(context);
+                  checkInSheet(context);
+                })
+              else
+                PrimaryButton(
+                  _busy ? '올리는 중…' : (Backend.I.signedIn ? '피드에 인증 올리기' : '로그인하고 피드에 올리기'),
+                  icon: Icons.send_rounded,
+                  gradient: AppGradients.lime,
+                  onTap: _busy ? null : _share,
+                ),
               const SizedBox(height: 8),
               Center(
                 child: TextButton(
@@ -459,13 +522,13 @@ class CheckInBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final buddies = friends.where((f) => f.workedOutToday).toList();
     return ListenableBuilder(
-      listenable: CheckIns.I,
+      listenable: Listenable.merge([CheckIns.I, Community.I]),
       builder: (context, _) {
         final t = CheckIns.I.today;
         final done = t != null;
         final streak = CheckIns.I.streakAt(DateTime.now());
+        final buddies = Community.I.stories;
         return Pressable(
           scale: 0.98,
           onTap: () => checkInSheet(context),
@@ -495,11 +558,16 @@ class CheckInBanner extends StatelessWidget {
                   Text(
                     done
                         ? '🔥 $streak일째 · ${t.shared ? '피드에 인증했어요' : '탭해서 피드에 올리기'}'
-                        : '${buddies.first.name} 외 ${buddies.length - 1}명이 오늘 출석했어요',
+                        : (buddies.isEmpty
+                            ? (streak > 0 ? '🔥 $streak일 연속 중 · 오늘도 이어가요' : '헬스장에 도착하면 탭해서 인증해요')
+                            : buddies.length == 1
+                                ? '${buddies.first.name}님이 오늘 출석했어요'
+                                : '${buddies.first.name} 외 ${buddies.length - 1}명이 오늘 출석했어요'),
                     style: AppText.caption,
                   ),
                 ]),
               ),
+              if (buddies.isNotEmpty)
               SizedBox(
                 width: 26.0 + (buddies.take(3).length - 1) * 16,
                 height: 26,

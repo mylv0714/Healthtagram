@@ -43,6 +43,7 @@ dependencies:
   path_provider: ^2.1.6
   audio_service: ^0.18.19
   flutter_local_notifications: ^23.0.4
+  supabase_flutter: ^2.18.3
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -10,6 +10,7 @@ import 'package:healthtagram/data/exercises.dart';
 import 'package:healthtagram/data/library.dart';
 import 'package:healthtagram/models/checkin.dart';
 import 'package:healthtagram/models/routine.dart';
+import 'package:healthtagram/models/social.dart';
 import 'package:healthtagram/models/workout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -85,5 +86,31 @@ void main() {
     expect(back.method, CheckInMethod.gps);
     expect(back.distanceM, 38);
     expect(back.streak, 24);
+  });
+
+  test('check-in time sent in UTC is shown in local time', () {
+    final utc = DateTime.utc(2026, 12, 3, 21, 5);
+    final c = CheckIn.fromJson({'id': 'x', 't': utc.toIso8601String(), 'm': 'gps', 'gym': 'g'});
+    expect(c.time.isUtc, isFalse);
+    expect(c.time, utc.toLocal());
+  });
+
+  test('workout summary survives the server round-trip', () {
+    final s = WorkoutSummary(
+      title: '하체 · 어깨 데이',
+      minutes: 52,
+      volume: 9630.5,
+      sets: 13,
+      lines: const [('바벨 스쿼트', '100kg × 5')],
+      prs: 1,
+      parts: const [BodyPart.legs, BodyPart.shoulders],
+      date: DateTime(2026, 12, 4, 7),
+    );
+    final back = WorkoutSummary.fromJson(jsonDecode(jsonEncode(s.toJson())) as Map<String, dynamic>);
+    expect(back.title, s.title);
+    expect(back.volume, 9630.5);
+    expect(back.lines.single.$2, '100kg × 5');
+    expect(back.parts, [BodyPart.legs, BodyPart.shoulders]);
+    expect(back.prs, 1);
   });
 }

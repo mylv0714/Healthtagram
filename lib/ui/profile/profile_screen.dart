@@ -1,115 +1,261 @@
 import 'package:flutter/material.dart';
 
 import '../../coach/korean_count.dart';
-import '../../data/app_store.dart';
 import '../../data/checkins.dart';
 import '../../data/history.dart';
-import '../../data/mock_data.dart';
+import '../../data/backend.dart';
+import '../../data/community.dart';
 import '../../models/social.dart';
 import '../../theme/app_theme.dart';
+import '../auth/auth_screen.dart';
 import '../widgets/common.dart';
 import '../widgets/post_art.dart';
 import '../workout/workout_sheets.dart';
+import 'user_screen.dart';
 
-class ProfileScreen extends StatelessWidget {
+/// 프로필 탭: 내 정보(로그인 시) / 3대·연속 출석 / 운동 잔디 / 내 게시물
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  List<Post> _posts = [];
+  (int, int, int) _counts = (0, 0, 0);
+  String? _loadedFor;
+  int _feedLen = -1;
+
+  Future<void> _load() async {
+    final id = Community.I.uid;
+    if (id == null || !Backend.I.signedIn) return;
+    try {
+      final r = await Future.wait([Community.I.postsOf(id), Community.I.countsOf(id)]);
+      if (!mounted) return;
+      setState(() {
+        _posts = r[0] as List<Post>;
+        _counts = r[1] as (int, int, int);
+        _loadedFor = id;
+      });
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<List<Post>>(
-      valueListenable: AppStore.posts,
-      builder: (context, posts, _) {
-        final grid = posts.where((p) => p.user == me).toList();
-        return CustomScrollView(
-          physics: const BouncingScrollPhysics(),
-          slivers: [
-            SliverAppBar(
-              floating: true,
-              toolbarHeight: 64,
-              titleSpacing: 20,
-              title: Text('@${me.handle}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              actions: [
-                RoundIcon(Icons.record_voice_over_rounded, onTap: () => coachSettingsSheet(context)),
-                const SizedBox(width: 8),
-                RoundIcon(Icons.settings_rounded, onTap: () => showSoon(context, '설정')),
-                const SizedBox(width: 16),
-              ],
-            ),
-            SliverList.list(children: [
-              _Header(postCount: grid.length),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-                child: _BadgeRow(),
+    return ListenableBuilder(
+      listenable: Listenable.merge([Backend.I, Community.I]),
+      builder: (context, _) {
+        final me = Backend.I.me;
+        // 로그인 계정이 바뀌었거나 피드가 바뀌면(공유/삭제) 다시 불러오기
+        if (me != null && (_loadedFor != me.id || _feedLen != Community.I.feed.length)) {
+          _feedLen = Community.I.feed.length;
+          WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+        }
+        return RefreshIndicator(
+          color: AppColors.lime,
+          backgroundColor: AppColors.surface2,
+          onRefresh: _load,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+            slivers: [
+              SliverAppBar(
+                floating: true,
+                toolbarHeight: 64,
+                titleSpacing: 20,
+                title: Text(me != null ? me.nickname : '내 기록', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                actions: [
+                  RoundIcon(Icons.record_voice_over_rounded, onTap: () => coachSettingsSheet(context)),
+                  if (me != null) ...[
+                    const SizedBox(width: 8),
+                    RoundIcon(Icons.settings_rounded, onTap: () => _settings(context)),
+                  ],
+                  const SizedBox(width: 16),
+                ],
               ),
-              const SectionHeader('운동 잔디', padding: EdgeInsets.fromLTRB(20, 24, 20, 12)),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _Grass(),
-              ),
-              const SizedBox(height: 24),
-              const _GridTabs(),
-            ]),
-            if (grid.isEmpty)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(20, 36, 20, 140),
-                  child: Column(children: [
-                    Text('📸', style: TextStyle(fontSize: 34)),
-                    SizedBox(height: 8),
-                    Text('아직 올린 게시물이 없어요', style: AppText.h3),
-                    SizedBox(height: 4),
-                    Text('운동을 끝내고 오운완을 공유하거나 출석 인증을 올려보세요', style: AppText.caption, textAlign: TextAlign.center),
-                  ]),
+              SliverList.list(children: [
+                if (me != null) _Header(me: me, counts: _counts, onEdit: () => _editProfile(context)) else const SignInPrompt(
+                  emoji: '🙋',
+                  title: '내 프로필 만들기',
+                  desc: '가입하면 오운완·출석 인증을 올리고\n친구를 팔로우하고 크루에 들어갈 수 있어요',
                 ),
-              ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(2, 2, 2, 120),
-              sliver: SliverGrid.builder(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 2, crossAxisSpacing: 2, childAspectRatio: 4 / 5),
-                itemCount: grid.length,
-                itemBuilder: (_, i) => PostMedia(grid[i], compact: true),
-              ),
-            ),
-          ],
+                const Padding(padding: EdgeInsets.fromLTRB(16, 20, 16, 0), child: _BadgeRow()),
+                const SectionHeader('운동 잔디', padding: EdgeInsets.fromLTRB(20, 24, 20, 12)),
+                const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: _Grass()),
+                if (me != null) SectionHeader('내 게시물 ${_posts.length}', padding: const EdgeInsets.fromLTRB(20, 24, 20, 12)),
+              ]),
+              if (me != null && _posts.isEmpty)
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(20, 16, 20, 140),
+                    child: Column(children: [
+                      Text('📸', style: TextStyle(fontSize: 34)),
+                      SizedBox(height: 8),
+                      Text('아직 올린 게시물이 없어요', style: AppText.h3),
+                      SizedBox(height: 4),
+                      Text('운동을 끝내고 오운완을 공유하거나 출석 인증을 올려보세요', style: AppText.caption, textAlign: TextAlign.center),
+                    ]),
+                  ),
+                ),
+              if (me != null)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(2, 2, 2, 120),
+                  sliver: SliverGrid.builder(
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 2, crossAxisSpacing: 2, childAspectRatio: 4 / 5),
+                    itemCount: _posts.length,
+                    itemBuilder: (_, i) => GestureDetector(onTap: () => postSheet(context, _posts[i]), child: PostMedia(_posts[i], compact: true)),
+                  ),
+                )
+              else
+                const SliverToBoxAdapter(child: SizedBox(height: 120)),
+            ],
+          ),
         );
       },
+    );
+  }
+
+  void _settings(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SheetHandle(),
+          ListTile(
+            leading: const Icon(Icons.edit_rounded),
+            title: const Text('프로필 편집', style: TextStyle(fontWeight: FontWeight.w700)),
+            onTap: () {
+              Navigator.pop(ctx);
+              _editProfile(context);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.person_search_rounded),
+            title: const Text('사람 찾기', style: TextStyle(fontWeight: FontWeight.w700)),
+            onTap: () {
+              Navigator.pop(ctx);
+              peopleSearchSheet(context);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.logout_rounded, color: AppColors.fire),
+            title: const Text('로그아웃', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.fire)),
+            subtitle: const Text('운동 기록은 이 기기에 그대로 남아요', style: AppText.caption),
+            onTap: () async {
+              Navigator.pop(ctx);
+              await Backend.I.signOut();
+              Community.I.clear();
+              setState(() {
+                _posts = [];
+                _counts = (0, 0, 0);
+                _loadedFor = null;
+              });
+            },
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _editProfile(BuildContext context) async {
+    final me = Backend.I.me;
+    if (me == null) return;
+    final nick = TextEditingController(text: me.nickname);
+    final bio = TextEditingController(text: me.bio);
+    var palette = me.palette;
+    String? error;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom + MediaQuery.viewPaddingOf(ctx).bottom),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const SheetHandle(),
+              const SizedBox(height: 14),
+              const Text('프로필 편집', style: AppText.h1),
+              const SizedBox(height: 16),
+              Row(children: [
+                GradientAvatar(UserLite.fromProfile(me.id, nick.text.isEmpty ? me.nickname : nick.text, palette), size: 56),
+                const SizedBox(width: 14),
+                Expanded(child: PalettePicker(value: palette, onChanged: (v) => set(() => palette = v))),
+              ]),
+              const SizedBox(height: 16),
+              TextField(
+                controller: nick,
+                maxLength: 16,
+                onChanged: (_) => set(() => error = null),
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+                decoration: InputDecoration(labelText: '닉네임', errorText: error, filled: true, fillColor: AppColors.surface2, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: bio,
+                maxLength: 80,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+                decoration: InputDecoration(labelText: '한 줄 소개', hintText: '예) 새벽 6시 헬스 · 3대 500 도전', filled: true, fillColor: AppColors.surface2, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)),
+              ),
+              const SizedBox(height: 14),
+              PrimaryButton('저장', icon: Icons.check_rounded, onTap: () async {
+                final err = await Backend.I.updateProfile(
+                  nickname: nick.text.trim() == me.nickname ? null : nick.text,
+                  bio: bio.text,
+                  palette: palette,
+                );
+                if (err != null) {
+                  set(() => error = err);
+                } else if (ctx.mounted) {
+                  Navigator.pop(ctx);
+                  Community.I.refresh();
+                }
+              }),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }
 
 class _Header extends StatelessWidget {
-  final int postCount;
-  const _Header({required this.postCount});
+  final Profile me;
+  final (int, int, int) counts;
+  final VoidCallback onEdit;
+  const _Header({required this.me, required this.counts, required this.onEdit});
 
   @override
   Widget build(BuildContext context) {
+    final crews = Community.I.myCrews;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const GradientAvatar(me, size: 84, ring: true),
+          GradientAvatar(me.lite, size: 84, ring: true, active: CheckIns.I.today != null),
           const SizedBox(width: 18),
           Expanded(
             child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-              _count('$postCount', '게시물'),
-              _count('1,284', '팔로워'),
-              _count('312', '팔로잉'),
+              _count('${counts.$1}', '게시물'),
+              _count('${counts.$2}', '팔로워'),
+              _count('${counts.$3}', '팔로잉'),
             ]),
           ),
         ]),
         const SizedBox(height: 14),
-        Row(children: [
-          const Text('헬린이 탈출 중', style: AppText.h3),
-          const SizedBox(width: 8),
-          Tag(me.crew!, color: AppColors.lime, icon: Icons.groups_rounded),
+        Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text(me.nickname, style: AppText.h3),
+          for (final c in crews.take(3)) Tag('${c.emblem} ${c.name}', color: AppColors.lime),
         ]),
-        const SizedBox(height: 4),
-        Text('새벽 6시 헬스 · 3대 500 도전 · 바프 2027 🎯', style: AppText.body.copyWith(color: AppColors.sub)),
+        if (me.bio.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(me.bio, style: AppText.body.copyWith(color: AppColors.sub)),
+        ],
         const SizedBox(height: 16),
         Row(children: [
-          Expanded(child: PrimaryButton('프로필 편집', height: 44, color: AppColors.surface2, textColor: AppColors.text, onTap: () => showSoon(context, '프로필 편집'))),
+          Expanded(child: PrimaryButton('프로필 편집', height: 44, color: AppColors.surface2, textColor: AppColors.text, onTap: onEdit)),
           const SizedBox(width: 8),
-          Expanded(child: PrimaryButton('프로필 공유', height: 44, color: AppColors.surface2, textColor: AppColors.text, onTap: () => showSoon(context, '프로필 공유'))),
+          Expanded(child: PrimaryButton('사람 찾기', height: 44, color: AppColors.surface2, textColor: AppColors.text, onTap: () => peopleSearchSheet(context))),
         ]),
       ]),
     );
@@ -256,28 +402,6 @@ class _Grass extends StatelessWidget {
             ),
           const Text(' 많음', style: TextStyle(fontSize: 10, color: AppColors.dim)),
         ]),
-      ]),
-    );
-  }
-}
-
-class _GridTabs extends StatelessWidget {
-  const _GridTabs();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line))),
-      child: Row(children: [
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.text, width: 2))),
-            child: const Icon(Icons.grid_on_rounded, size: 22),
-          ),
-        ),
-        const Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Icon(Icons.fitness_center_rounded, size: 22, color: AppColors.dim))),
-        const Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Icon(Icons.accessibility_new_rounded, size: 22, color: AppColors.dim))),
       ]),
     );
   }

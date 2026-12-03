@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../../data/app_store.dart';
 import '../../data/checkins.dart';
+import '../../data/community.dart';
 import '../../data/history.dart';
+import '../auth/auth_screen.dart';
 import '../../models/history.dart';
 import '../../models/checkin.dart';
 import '../../models/social.dart';
@@ -35,15 +37,19 @@ class _SummaryScreenState extends State<SummaryScreen> with SingleTickerProvider
   void initState() {
     super.initState();
     // 저장소 변경 알림이 빌드 도중에 나가지 않도록 첫 프레임 뒤에 저장
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final s = widget.session;
-      setState(() {
-        _record = History.I.save(s);
-        _checkIn = (s.elapsed.inMinutes >= 10 || s.doneSets >= 3)
-            ? CheckIns.I.add(method: CheckInMethod.workout, gymName: CheckIns.I.gym?.name ?? '헬스장')
-            : CheckIns.I.today;
-      });
+      setState(() => _record = History.I.save(s));
+      CheckIn? ci = CheckIns.I.today;
+      if (s.elapsed.inMinutes >= 10 || s.doneSets >= 3) {
+        try {
+          ci = await CheckIns.I.add(method: CheckInMethod.workout, gymName: CheckIns.I.gym?.name ?? '헬스장');
+        } on CheckInError {
+          ci = CheckIns.I.today;
+        }
+      }
+      if (mounted) setState(() => _checkIn = ci);
     });
   }
 
@@ -54,10 +60,26 @@ class _SummaryScreenState extends State<SummaryScreen> with SingleTickerProvider
     super.dispose();
   }
 
-  void _done({required bool share}) {
+  /// 함께 올릴 크루 (기본: 첫 번째 내 크루)
+  late final Set<String> _crews = {if (Community.I.myCrews.isNotEmpty) Community.I.myCrews.first.id};
+  bool _sharing = false;
+
+  Future<void> _done({required bool share}) async {
     final s = widget.session;
     _record ??= History.I.save(s);
-    if (share) AppStore.share(s, _caption.text.trim());
+    if (share) {
+      if (!await AuthScreen.ensure(context)) return;
+      if (!mounted) return;
+      setState(() => _sharing = true);
+      final err = await AppStore.share(s, _caption.text.trim(), crewIds: _crews.toList());
+      if (!mounted) return;
+      setState(() => _sharing = false);
+      if (err != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+        return;
+      }
+    }
+    if (!mounted) return;
     AppStore.endWorkout();
     if (share) AppStore.tab.value = 2; // 피드
     Navigator.of(context).popUntil((r) => r.isFirst);
@@ -142,7 +164,32 @@ class _SummaryScreenState extends State<SummaryScreen> with SingleTickerProvider
                 ),
               ),
               const SizedBox(height: 20),
-              PrimaryButton('피드에 오운완 공유', icon: Icons.send_rounded, gradient: AppGradients.lime, onTap: () => _done(share: true)),
+              if (Community.I.myCrews.isNotEmpty) ...[
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final cr in Community.I.myCrews)
+                    Pressable(
+                      onTap: () => setState(() => _crews.contains(cr.id) ? _crews.remove(cr.id) : _crews.add(cr.id)),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: _crews.contains(cr.id) ? AppColors.lime.withValues(alpha: 0.14) : AppColors.surface,
+                          borderRadius: BorderRadius.circular(100),
+                          border: Border.all(color: _crews.contains(cr.id) ? AppColors.lime : Colors.transparent),
+                        ),
+                        child: Text('${cr.emblem} ${cr.name}',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _crews.contains(cr.id) ? AppColors.lime : AppColors.sub)),
+                      ),
+                    ),
+                ]),
+                const SizedBox(height: 16),
+              ],
+              PrimaryButton(
+                _sharing ? '올리는 중…' : '피드에 오운완 공유',
+                icon: Icons.send_rounded,
+                gradient: AppGradients.lime,
+                onTap: _sharing ? null : () => _done(share: true),
+              ),
               const SizedBox(height: 10),
               PrimaryButton('공유 없이 완료', outlined: true, color: AppColors.sub, onTap: () => _done(share: false)),
             ],

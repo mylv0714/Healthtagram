@@ -8,22 +8,21 @@ import '../coach/coach_media.dart';
 import '../coach/tts_speaker.dart';
 import '../coach/voice_coach.dart';
 import '../coach/voice_speaker.dart';
-import '../models/checkin.dart';
 import '../models/social.dart';
 import '../models/workout.dart';
+import 'backend.dart';
 import 'checkins.dart';
+import 'community.dart';
 import 'history.dart';
 import 'library.dart';
-import 'mock_data.dart';
 import 'notifier.dart';
 
-/// 앱 전역 상태. (M3에서 Supabase 연동 시 저장소 계층으로 분리)
+/// 앱 전역 상태: 코치 설정·진행 중인 운동·탭. 데이터는 각 저장소(Library/History/CheckIns/Community).
 class AppStore {
   AppStore._();
 
   static final settings = CoachSettings();
   static final active = ValueNotifier<CoachController?>(null);
-  static final posts = ValueNotifier<List<Post>>(seedPosts());
   static final tab = ValueNotifier<int>(0);
   static final speaker = VoiceSpeaker(TtsSpeaker());
 
@@ -46,36 +45,17 @@ class AppStore {
       _applyVoice();
       prefs.setString(_kSettings, jsonEncode(settings.toJson()));
     });
-    // 공유했던 출석 인증을 피드에 복원
-    final mine = [
-      for (final c in CheckIns.I.list.reversed)
-        if (c.shared) checkInPost(c),
-    ];
-    if (mine.isNotEmpty) posts.value = [...mine, ...posts.value];
+    // 서버 연결 (로그인돼 있으면 피드·크루·출석 동기화는 화면이 뜬 뒤 진행)
+    await Backend.I.init();
+    if (Backend.I.signedIn) {
+      Community.I.refresh();
+      CheckIns.I.syncWithServer();
+    }
   }
 
   static void _applyVoice() {
     speaker.pack = settings.voicePack;
     speaker.setRate(settings.speechRate);
-  }
-
-  static Post checkInPost(CheckIn c) {
-    final ago = DateTime.now().difference(c.time);
-    return Post(
-      id: c.id,
-      user: me,
-      type: PostType.checkin,
-      timeAgo: ago.inMinutes < 1 ? '방금' : (ago.inHours < 1 ? '${ago.inMinutes}분' : (ago.inDays < 1 ? '${ago.inHours}시간' : '${ago.inDays}일')),
-      caption: c.caption,
-      checkIn: c,
-    );
-  }
-
-  /// 출석 인증을 피드(와 크루)에 공유
-  static void shareCheckIn(CheckIn c, {required String caption, required List<String> crews}) {
-    final shared = c.copyWith(shared: true, caption: caption, crews: crews);
-    CheckIns.I.update(shared);
-    posts.value = [checkInPost(shared), ...posts.value.where((p) => p.id != c.id)];
   }
 
   static CoachController startWorkout(WorkoutSession session) {
@@ -106,15 +86,9 @@ class AppStore {
     Future.microtask(c.dispose);
   }
 
-  static void share(WorkoutSession s, String caption) {
-    final post = Post(
-      id: 'me-${DateTime.now().millisecondsSinceEpoch}',
-      user: me,
-      type: PostType.workout,
-      timeAgo: '방금',
-      caption: caption,
-      workout: WorkoutSummary.fromSession(s, prs: History.I.byId('w${s.startedAt.microsecondsSinceEpoch}')?.prs.length ?? 0),
-    );
-    posts.value = [post, ...posts.value];
+  /// 오운완을 피드(와 크루)에 공유. 실패하면 오류 문구.
+  static Future<String?> share(WorkoutSession s, String caption, {List<String> crewIds = const []}) {
+    final prs = History.I.byId('w${s.startedAt.microsecondsSinceEpoch}')?.prs.length ?? 0;
+    return Community.I.postWorkout(WorkoutSummary.fromSession(s, prs: prs), caption, crewIds: crewIds);
   }
 }

@@ -1,78 +1,112 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../data/app_store.dart';
-import '../../data/mock_data.dart';
+import '../../data/backend.dart';
+import '../../data/checkins.dart';
+import '../../data/community.dart';
 import '../../models/social.dart';
 import '../../models/workout.dart';
 import '../../theme/app_theme.dart';
+import '../auth/auth_screen.dart';
 import '../checkin/checkin_sheet.dart';
+import '../profile/user_screen.dart';
 import '../widgets/common.dart';
 import '../widgets/post_art.dart';
 
-class FeedScreen extends StatefulWidget {
+class FeedScreen extends StatelessWidget {
   const FeedScreen({super.key});
 
   @override
-  State<FeedScreen> createState() => _FeedScreenState();
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([Backend.I, Community.I]),
+      builder: (context, _) {
+        final cm = Community.I;
+        final signed = Backend.I.signedIn;
+        return RefreshIndicator(
+          color: AppColors.lime,
+          backgroundColor: AppColors.surface2,
+          onRefresh: cm.refresh,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+            slivers: [
+              SliverAppBar(
+                floating: true,
+                snap: true,
+                toolbarHeight: 64,
+                titleSpacing: 20,
+                title: const _Wordmark(),
+                actions: [
+                  if (signed) RoundIcon(Icons.person_search_rounded, onTap: () => peopleSearchSheet(context)),
+                  const SizedBox(width: 16),
+                ],
+              ),
+              if (!signed)
+                const SliverToBoxAdapter(
+                  child: SignInPrompt(
+                    emoji: '🔥',
+                    title: '오운완을 자랑할 시간',
+                    desc: '운동을 끝내면 자동으로 만들어지는 오운완 카드와\n출석 인증을 친구·크루와 나눠 보세요',
+                  ),
+                )
+              else ...[
+                const SliverToBoxAdapter(child: _StoryRow()),
+                const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 6), child: CheckInBanner())),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                    child: _Segmented(items: const ['팔로잉', '전체', '내 크루'], index: cm.filter, onChanged: cm.setFilter),
+                  ),
+                ),
+                if (cm.feed.isEmpty)
+                  SliverToBoxAdapter(child: _EmptyFeed(filter: cm.filter, loading: cm.loading, error: cm.error))
+                else
+                  SliverList.builder(
+                    itemCount: cm.feed.length,
+                    itemBuilder: (_, i) => PostCard(cm.feed[i], key: ValueKey(cm.feed[i].id)),
+                  ),
+              ],
+              const SliverToBoxAdapter(child: SizedBox(height: 120)),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
-class _FeedScreenState extends State<FeedScreen> {
-  int _filter = 0;
+class _EmptyFeed extends StatelessWidget {
+  final int filter;
+  final bool loading;
+  final String? error;
+  const _EmptyFeed({required this.filter, required this.loading, this.error});
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<List<Post>>(
-      valueListenable: AppStore.posts,
-      builder: (context, posts, _) {
-        final shown = switch (_filter) {
-          2 => posts.where((p) => p.user.crew == me.crew || p.user == me).toList(),
-          _ => posts,
-        };
-        return CustomScrollView(
-          physics: const BouncingScrollPhysics(),
-          slivers: [
-            SliverAppBar(
-              floating: true,
-              snap: true,
-              toolbarHeight: 64,
-              titleSpacing: 20,
-              title: const _Wordmark(),
-              actions: [
-                RoundIcon(Icons.search_rounded, onTap: () => showSoon(context, '검색')),
-                const SizedBox(width: 8),
-                RoundIcon(
-                  Icons.notifications_none_rounded,
-                  onTap: () => showSoon(context, '알림'),
-                  badge: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                    decoration: BoxDecoration(color: AppColors.fire, borderRadius: BorderRadius.circular(10), border: Border.all(color: AppColors.bg, width: 2)),
-                    child: const Text('3', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.white)),
-                  ),
-                ),
-                const SizedBox(width: 16),
-              ],
-            ),
-            const SliverToBoxAdapter(child: _StoryRow()),
-            const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 6), child: CheckInBanner())),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                child: _Segmented(
-                  items: const ['팔로잉', '추천', '내 크루'],
-                  index: _filter,
-                  onChanged: (i) => setState(() => _filter = i),
-                ),
-              ),
-            ),
-            SliverList.builder(
-              itemCount: shown.length,
-              itemBuilder: (_, i) => PostCard(shown[i], key: ValueKey(shown[i].id)),
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: 120)),
-          ],
-        );
-      },
+    if (loading) return const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: AppColors.lime)));
+    final (emoji, title, desc) = error != null
+        ? ('📡', '피드를 불러오지 못했어요', error!)
+        : switch (filter) {
+            0 => ('👀', '아직 피드가 조용해요', '오운완을 공유하거나 사람을 찾아 팔로우해 보세요'),
+            2 => ('🤝', '크루 피드가 비어 있어요', '크루에 가입하고 출석·오운완을 크루에 올려 보세요'),
+            _ => ('🌱', '첫 게시물의 주인공이 돼 보세요', '운동을 끝내면 오운완 카드를 공유할 수 있어요'),
+          };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 36, 24, 0),
+      child: Column(children: [
+        Text(emoji, style: const TextStyle(fontSize: 40)),
+        const SizedBox(height: 10),
+        Text(title, style: AppText.h3),
+        const SizedBox(height: 4),
+        Text(desc, style: AppText.caption, textAlign: TextAlign.center),
+        if (filter == 0 && error == null) ...[
+          const SizedBox(height: 16),
+          SizedBox(
+            width: 200,
+            child: PrimaryButton('사람 찾기', icon: Icons.person_search_rounded, height: 46, outlined: true, color: AppColors.lime, onTap: () => peopleSearchSheet(context)),
+          ),
+        ],
+      ]),
     );
   }
 }
@@ -111,8 +145,8 @@ class _StoryRow extends StatelessWidget {
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 14),
         children: [
-          _story(context, me, label: '내 기록', add: true),
-          for (final f in friends) _story(context, f),
+          if (Backend.I.me case final me?) _story(context, UserLite.fromProfile(me.id, me.nickname, me.palette, today: CheckIns.I.today != null), label: '나', add: CheckIns.I.today == null),
+          for (final f in Community.I.stories) _story(context, f),
         ],
       ),
     );
@@ -120,7 +154,7 @@ class _StoryRow extends StatelessWidget {
 
   Widget _story(BuildContext context, UserLite u, {String? label, bool add = false}) {
     return Pressable(
-      onTap: () => showSoon(context, '오늘의 운동 스토리'),
+      onTap: () => add ? checkInSheet(context) : (u.id == null ? null : Navigator.push(context, UserScreen.route(u))),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: Column(children: [
@@ -190,14 +224,32 @@ class _PostCardState extends State<PostCard> {
 
   void _toggle(String kind) {
     HapticFeedback.lightImpact();
-    setState(() {
-      if (p.mine.remove(kind)) {
-        p.reactions[kind] = (p.reactions[kind] ?? 1) - 1;
-      } else {
-        p.mine.add(kind);
-        p.reactions[kind] = (p.reactions[kind] ?? 0) + 1;
-      }
+    Community.I.react(p, kind).then((_) {
+      if (mounted) setState(() {});
     });
+    setState(() {});
+  }
+
+  void _openUser() {
+    if (p.user.id != null) Navigator.push(context, UserScreen.route(p.user));
+  }
+
+  Future<void> _menu() async {
+    final mine = p.user.id == Community.I.uid;
+    if (!mine) return _openUser();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: AppColors.surface2,
+        title: const Text('게시물 삭제', style: AppText.h2),
+        content: Text('이 게시물을 지울까요?', style: AppText.body.copyWith(color: AppColors.sub)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('취소', style: TextStyle(color: AppColors.sub))),
+          TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('삭제', style: TextStyle(color: AppColors.fire, fontWeight: FontWeight.w800))),
+        ],
+      ),
+    );
+    if (ok == true) await Community.I.deletePost(p);
   }
 
   void _doubleTapFire() {
@@ -217,15 +269,11 @@ class _PostCardState extends State<PostCard> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(children: [
-            GradientAvatar(p.user, size: 38),
+            GestureDetector(onTap: _openUser, child: GradientAvatar(p.user, size: 38)),
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Text(p.user.name, style: AppText.h3),
-                  const SizedBox(width: 6),
-                  Text('@${p.user.handle}', style: AppText.caption),
-                ]),
+                GestureDetector(onTap: _openUser, child: Text(p.user.name, style: AppText.h3)),
                 const SizedBox(height: 2),
                 Row(children: [
                   if (p.user.crew != null) ...[
@@ -238,7 +286,7 @@ class _PostCardState extends State<PostCard> {
                 ]),
               ]),
             ),
-            IconButton(onPressed: () => showSoon(context, '더보기'), icon: const Icon(Icons.more_horiz_rounded, color: AppColors.sub)),
+            IconButton(onPressed: _menu, icon: const Icon(Icons.more_horiz_rounded, color: AppColors.sub)),
           ]),
         ),
         const SizedBox(height: 12),
@@ -278,16 +326,9 @@ class _PostCardState extends State<PostCard> {
             const SizedBox(width: 8),
             _ReactionPill('👏', p.reactions['clap'] ?? 0, p.mine.contains('clap'), AppColors.sky, () => _toggle('clap')),
             const Spacer(),
-            Pressable(
-              onTap: () => showSoon(context, '댓글'),
-              child: Row(children: [
-                const Icon(Icons.chat_bubble_outline_rounded, size: 21, color: AppColors.sub),
-                const SizedBox(width: 5),
-                Text('${p.comments}', style: AppText.num(14, weight: FontWeight.w700, color: AppColors.sub)),
-              ]),
-            ),
-            const SizedBox(width: 16),
-            const Icon(Icons.bookmark_border_rounded, size: 23, color: AppColors.sub),
+            if (p.crewIds.isNotEmpty)
+              for (final c in p.crewIds.map(Community.I.crew).whereType<Crew>().take(2))
+                Padding(padding: const EdgeInsets.only(left: 4), child: Text(c.emblem, style: const TextStyle(fontSize: 18))),
           ]),
         ),
         const SizedBox(height: 10),
