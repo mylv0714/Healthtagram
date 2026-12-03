@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:flutter/services.dart';
 
 import '../../coach/korean_count.dart';
@@ -32,8 +33,16 @@ class _WorkoutScreenState extends State<WorkoutScreen> with SingleTickerProvider
   late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat(reverse: true);
   bool _summaryShown = false;
 
+  /// 코치 화면을 보고 있을 때만 화면을 켜 둔다 (화면이 꺼져도 카운트는 백그라운드에서 계속됨)
+  @override
+  void initState() {
+    super.initState();
+    WakelockPlus.enable();
+  }
+
   @override
   void dispose() {
+    WakelockPlus.disable();
     _pulse.dispose();
     super.dispose();
   }

@@ -6,12 +6,15 @@ plugins {
 
 android {
     namespace = "com.healthtagram.healthtagram"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications(androidx.core 1.19) 가 API 37 이상으로 컴파일을 요구
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // flutter_local_notifications 요구사항
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -46,4 +49,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

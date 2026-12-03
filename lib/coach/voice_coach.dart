@@ -216,6 +216,25 @@ class CoachController extends ChangeNotifier {
     }
   }
 
+  /// 이어폰 '다음' 버튼 / 알림 '세트 완료': 상황에 맞는 다음 단계로
+  void next() {
+    if (paused && phase != CoachPhase.ready) {
+      paused = false;
+      clock.start();
+    }
+    switch (phase) {
+      case CoachPhase.ready:
+        startSet();
+      case CoachPhase.countdown:
+      case CoachPhase.working:
+        _completeSet();
+      case CoachPhase.resting:
+        skipRest();
+      case CoachPhase.finished:
+        break;
+    }
+  }
+
   void skipRest() {
     if (phase != CoachPhase.resting) return;
     _beginWorking(announce: true);

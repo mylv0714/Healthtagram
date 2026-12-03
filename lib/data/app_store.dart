@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../coach/coach_media.dart';
 import '../coach/tts_speaker.dart';
 import '../coach/voice_coach.dart';
 import '../coach/voice_speaker.dart';
@@ -14,6 +14,7 @@ import '../models/workout.dart';
 import 'checkins.dart';
 import 'library.dart';
 import 'mock_data.dart';
+import 'notifier.dart';
 
 /// 앱 전역 상태. (M3에서 Supabase 연동 시 저장소 계층으로 분리)
 class AppStore {
@@ -89,7 +90,9 @@ class AppStore {
       },
     );
     active.value = c;
-    WakelockPlus.enable();
+    // 잠금화면 알림 + 이어폰 버튼 + 화면 꺼져도 카운트 유지
+    CoachMedia.I?.attach(c);
+    Notifier.requestPermission();
     return c;
   }
 
@@ -97,7 +100,7 @@ class AppStore {
     final c = active.value;
     if (c == null) return;
     active.value = null;
-    WakelockPlus.disable();
+    CoachMedia.I?.detach();
     // 위젯 트리에서 리스너가 정리된 뒤 해제
     Future.microtask(c.dispose);
   }

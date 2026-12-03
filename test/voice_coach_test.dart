@@ -172,6 +172,21 @@ void main() {
     expect(c.phase, CoachPhase.finished);
   });
 
+  test('next(): earbud next button completes set, skips rest, starts set', () {
+    final c = make([(60, 10), (60, 10)], rest: 60);
+    c.next(); // 대기 → 세트 시작
+    expect(c.phase, CoachPhase.countdown);
+    run(c, 3.0 + 2.0 * 3);
+    expect(c.reps, 3);
+    c.togglePause();
+    c.next(); // 일시정지 중이어도 세트 완료
+    expect(c.phase, CoachPhase.resting);
+    expect(c.paused, isFalse);
+    expect(c.session.exercises.first.sets.first.doneReps, 3);
+    c.next(); // 휴식 건너뛰기
+    expect(c.phase, CoachPhase.working);
+  });
+
   test('routine presets build sessions', () {
     final byId = {for (final e in defaultExercises) e.id: e};
     for (final r in defaultRoutines()) {

@@ -31,7 +31,8 @@ class VoiceSpeaker implements Speaker {
       await p.setAudioContext(AudioContext(
         android: AudioContextAndroid(
           contentType: AndroidContentType.speech,
-          usageType: AndroidUsageType.assistanceNavigationGuidance,
+          // 미디어 용도여야 안드로이드가 이 앱을 "미디어 버튼 세션"으로 잡아 이어폰 버튼이 코치로 온다
+          usageType: AndroidUsageType.media,
           audioFocus: focus,
         ),
       ));
