@@ -1,0 +1,183 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:healthtagram/coach/korean_count.dart';
+import 'package:healthtagram/coach/voice_coach.dart';
+import 'package:healthtagram/data/exercises.dart';
+import 'package:healthtagram/models/workout.dart';
+
+class FakeSpeaker implements Speaker {
+  final said = <String>[];
+  @override
+  Future<void> say(String text) async => said.add(text);
+  @override
+  Future<void> setRate(double rate) async {}
+  @override
+  Future<void> stop() async {}
+}
+
+class FakeClock implements CoachClock {
+  double t = 0;
+  bool running = false;
+  @override
+  double get seconds => t;
+  @override
+  void start() => running = true;
+  @override
+  void stop() => running = false;
+}
+
+void main() {
+  late FakeSpeaker speaker;
+  late FakeClock clock;
+  late CoachSettings settings;
+
+  CoachController make(List<(int, int)> sets, {int rest = 60}) {
+    final ex = Exercise('t', '테스트프레스', BodyPart.chest, '바벨', restSeconds: rest);
+    final session = WorkoutSession(title: 't', exercises: [
+      ExerciseEntry(ex, [for (final (kg, reps) in sets) SetEntry(kg: kg.toDouble(), targetReps: reps)]),
+    ]);
+    return CoachController(session: session, settings: settings, speaker: speaker, clock: clock, autoTick: false);
+  }
+
+  /// 시계를 dt초 만큼 1/32초(이진수로 정확한 값) 단위로 흘리며 tick
+  void run(CoachController c, double dt) {
+    final end = clock.t + dt;
+    while (clock.t < end - 1e-9) {
+      clock.t += 1 / 32;
+      c.tick();
+    }
+  }
+
+  setUp(() {
+    speaker = FakeSpeaker();
+    clock = FakeClock();
+    settings = CoachSettings()..tempo = const Tempo(1, 0, 1, 0);
+  });
+
+  test('korean native counting', () {
+    expect(nativeCount(1), '하나');
+    expect(nativeCount(10), '열');
+    expect(nativeCount(12), '열둘');
+    expect(nativeCount(20), '스물');
+    expect(nativeCount(21), '스물하나');
+    expect(nativeCountAdj(3), '세');
+  });
+
+  test('tempo mode counts reps on schedule and completes set into rest', () {
+    final c = make([(60, 5), (60, 5)]);
+    c.startSet();
+    expect(c.phase, CoachPhase.countdown);
+    run(c, 3.0); // 3,2,1 카운트다운
+    expect(c.phase, CoachPhase.working);
+    run(c, 2.0 * 3); // 1회 = 2초 → 3회
+    expect(c.reps, 3);
+    expect(speaker.said, contains('하나'));
+    expect(speaker.said, contains('셋'));
+    run(c, 2.0 * 2);
+    expect(c.phase, CoachPhase.resting);
+    expect(c.session.exercises.first.sets.first.done, isTrue);
+    expect(c.session.exercises.first.sets.first.doneReps, 5);
+    expect(c.setIndex, 1);
+  });
+
+  test('no drift: 20 reps at 2s tempo take 40s', () {
+    final c = make([(60, 30)]);
+    c.startSet();
+    run(c, 3.0);
+    run(c, 40.0);
+    expect(c.reps, 20);
+  });
+
+  test('during a set the coach only says numbers', () {
+    final c = make([(60, 8), (60, 8)]);
+    c.startSet();
+    run(c, 3.0); // 카운트다운: 삼, 이, 일 → 시작
+    expect(speaker.said, ['삼', '이', '일', '시작']);
+    speaker.said.clear();
+    run(c, 2.0 * 7);
+    expect(speaker.said, ['하나', '둘', '셋', '넷', '다섯', '여섯', '일곱']);
+    speaker.said.clear();
+    run(c, 2.0); // 8회째 → 마지막 숫자 + 휴식 안내
+    expect(speaker.said.single, '여덟. 휴식 1분');
+  });
+
+  test('count-down mode says remaining numbers only', () {
+    settings.countDown = true;
+    final c = make([(60, 5), (60, 5)]);
+    c.startSet();
+    run(c, 3.0);
+    speaker.said.clear();
+    run(c, 2.0 * 4);
+    expect(speaker.said, ['넷', '셋', '둘', '하나']);
+  });
+
+  test('manual mode counts only on tap and adjusts target', () {
+    settings.mode = CountMode.manual;
+    final c = make([(0, 3), (0, 3)]);
+    c.startSet();
+    run(c, 3.0);
+    run(c, 10.0);
+    expect(c.reps, 0);
+    c.tapRep();
+    c.tapRep();
+    expect(c.reps, 2);
+    c.adjustTarget(2); // 목표 5
+    expect(c.target, 5);
+    c.tapRep();
+    c.tapRep();
+    c.tapRep();
+    expect(c.phase, CoachPhase.resting);
+  });
+
+  test('lowering target below done reps completes the set', () {
+    settings.mode = CountMode.manual;
+    final c = make([(0, 10), (0, 10)]);
+    c.startSet();
+    run(c, 3.0);
+    for (var i = 0; i < 6; i++) {
+      c.tapRep();
+    }
+    c.adjustTarget(-4); // 목표 6 → 즉시 완료
+    expect(c.phase, CoachPhase.resting);
+    expect(c.session.exercises.first.sets.first.doneReps, 6);
+  });
+
+  test('rest cues fire once and auto-start next set', () {
+    final c = make([(60, 1), (60, 1)], rest: 40);
+    c.startSet();
+    run(c, 3.0 + 2.0);
+    expect(c.phase, CoachPhase.resting);
+    run(c, 40.0);
+    expect(speaker.said.where((s) => s == '30초').length, 1);
+    expect(speaker.said.any((s) => s.startsWith('10초')), isTrue);
+    expect(c.phase, CoachPhase.working);
+  });
+
+  test('pause freezes progress', () {
+    final c = make([(60, 10)]);
+    c.startSet();
+    run(c, 3.0 + 2.0 * 2);
+    expect(c.reps, 2);
+    c.togglePause();
+    // 일시정지 중에는 tick이 무시됨
+    for (var i = 0; i < 100; i++) {
+      c.tick();
+    }
+    expect(c.reps, 2);
+  });
+
+  test('finishing last set finishes workout', () {
+    final c = make([(60, 2)]);
+    c.startSet();
+    run(c, 3.0 + 4.0);
+    expect(c.phase, CoachPhase.finished);
+  });
+
+  test('routine presets build sessions', () {
+    final byId = {for (final e in defaultExercises) e.id: e};
+    for (final r in defaultRoutines()) {
+      final s = r.toSession((id) => byId[id]);
+      expect(s.exercises.length, r.items.length);
+      expect(s.exercises, isNotEmpty);
+    }
+  });
+}

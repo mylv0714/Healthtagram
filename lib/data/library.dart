@@ -1,0 +1,97 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/routine.dart';
+import '../models/workout.dart';
+import 'exercises.dart';
+
+/// 내 종목 / 내 루틴 저장소. 수정 즉시 기기에 저장된다.
+class Library extends ChangeNotifier {
+  Library._();
+  static final I = Library._();
+
+  static const _kEx = 'lib.exercises.v1';
+  static const _kRt = 'lib.routines.v1';
+
+  List<Exercise> exercises = [...defaultExercises];
+  List<Routine> routines = defaultRoutines();
+  SharedPreferences? _prefs;
+
+  Future<void> load(SharedPreferences prefs) async {
+    _prefs = prefs;
+    try {
+      final ex = prefs.getString(_kEx);
+      if (ex != null) exercises = [for (final j in jsonDecode(ex) as List) Exercise.fromJson(j as Map<String, dynamic>)];
+      final rt = prefs.getString(_kRt);
+      if (rt != null) routines = [for (final j in jsonDecode(rt) as List) Routine.fromJson(j as Map<String, dynamic>)];
+    } catch (e) {
+      debugPrint('library load failed, using defaults: $e');
+    }
+    notifyListeners();
+  }
+
+  // ───────────────────────── 종목
+  Exercise? byId(String id) => exercises.where((e) => e.id == id).firstOrNull;
+
+  /// 삭제된 종목을 참조할 때를 위한 안전한 조회
+  Exercise exercise(String id) => byId(id) ?? Exercise(id, '삭제된 종목', BodyPart.core, '기타');
+
+  /// 이름 중복 검사 (자기 자신 제외)
+  bool nameTaken(String name, {String? exceptId}) =>
+      exercises.any((e) => e.id != exceptId && e.name.replaceAll(' ', '') == name.replaceAll(' ', ''));
+
+  Exercise createExercise({required String name, required BodyPart part, required String equipment, required int restSeconds, required bool weighted}) {
+    final ex = Exercise('c${DateTime.now().microsecondsSinceEpoch}', name, part, equipment,
+        restSeconds: restSeconds, weighted: weighted, custom: true);
+    exercises = [...exercises, ex];
+    _saveEx();
+    return ex;
+  }
+
+  void updateExercise(Exercise ex) {
+    exercises = [for (final e in exercises) e.id == ex.id ? ex : e];
+    _saveEx();
+  }
+
+  /// 이 종목을 쓰는 루틴 이름들
+  List<String> usedIn(String id) => [for (final r in routines) if (r.items.any((i) => i.exerciseId == id)) r.name];
+
+  void deleteExercise(String id) {
+    exercises = exercises.where((e) => e.id != id).toList();
+    for (final r in routines) {
+      r.items.removeWhere((i) => i.exerciseId == id);
+    }
+    _saveEx();
+    _saveRt();
+  }
+
+  // ───────────────────────── 루틴
+  Routine? routine(String id) => routines.where((r) => r.id == id).firstOrNull;
+
+  void saveRoutine(Routine r) {
+    final i = routines.indexWhere((x) => x.id == r.id);
+    routines = i < 0 ? [...routines, r] : [for (final x in routines) x.id == r.id ? r : x];
+    _saveRt();
+  }
+
+  void deleteRoutine(String id) {
+    routines = routines.where((r) => r.id != id).toList();
+    _saveRt();
+  }
+
+  WorkoutSession sessionFor(Routine r) => r.toSession(byId);
+
+  Set<BodyPart> partsOf(Routine r) => {for (final i in r.items) if (byId(i.exerciseId) case final e?) e.part};
+
+  void _saveEx() {
+    _prefs?.setString(_kEx, jsonEncode([for (final e in exercises) e.toJson()]));
+    notifyListeners();
+  }
+
+  void _saveRt() {
+    _prefs?.setString(_kRt, jsonEncode([for (final r in routines) r.toJson()]));
+    notifyListeners();
+  }
+}
