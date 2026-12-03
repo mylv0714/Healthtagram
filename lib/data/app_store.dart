@@ -12,6 +12,7 @@ import '../models/checkin.dart';
 import '../models/social.dart';
 import '../models/workout.dart';
 import 'checkins.dart';
+import 'history.dart';
 import 'library.dart';
 import 'mock_data.dart';
 import 'notifier.dart';
@@ -31,7 +32,7 @@ class AppStore {
   /// 앱 시작 시 저장된 설정/종목/루틴/출석 기록을 불러온다
   static Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
-    await Future.wait([Library.I.load(prefs), CheckIns.I.load(prefs)]);
+    await Future.wait([Library.I.load(prefs), CheckIns.I.load(prefs), History.I.load(prefs)]);
     final raw = prefs.getString(_kSettings);
     if (raw != null) {
       try {
@@ -112,7 +113,7 @@ class AppStore {
       type: PostType.workout,
       timeAgo: '방금',
       caption: caption,
-      workout: WorkoutSummary.fromSession(s),
+      workout: WorkoutSummary.fromSession(s, prs: History.I.byId('w${s.startedAt.microsecondsSinceEpoch}')?.prs.length ?? 0),
     );
     posts.value = [post, ...posts.value];
   }

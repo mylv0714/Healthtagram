@@ -125,7 +125,10 @@ class WorkoutSession {
   final List<ExerciseEntry> exercises;
   DateTime? endedAt;
 
-  WorkoutSession({required this.title, required this.exercises, DateTime? startedAt}) : startedAt = startedAt ?? DateTime.now();
+  /// 루틴에서 시작했으면 그 루틴 id (최근 운동 '다시' 용)
+  final String? routineId;
+
+  WorkoutSession({required this.title, required this.exercises, DateTime? startedAt, this.routineId}) : startedAt = startedAt ?? DateTime.now();
 
   Duration get elapsed => (endedAt ?? DateTime.now()).difference(startedAt);
   double get volume => exercises.fold(0.0, (a, e) => a + e.sets.fold(0.0, (b, s) => b + s.volume));

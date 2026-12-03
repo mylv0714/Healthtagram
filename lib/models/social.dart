@@ -38,7 +38,7 @@ class WorkoutSummary {
     required this.date,
   });
 
-  factory WorkoutSummary.fromSession(WorkoutSession s) {
+  factory WorkoutSummary.fromSession(WorkoutSession s, {int prs = 0}) {
     final lines = <(String, String)>[];
     for (final e in s.exercises) {
       final b = e.bestSet;
@@ -52,7 +52,7 @@ class WorkoutSummary {
       volume: s.volume,
       sets: s.doneSets,
       lines: lines,
-      prs: 0, // PR 판정은 기록 저장(M2) 이후 이전 기록과 비교해 계산
+      prs: prs,
       parts: s.parts.toList(),
       date: s.startedAt,
     );

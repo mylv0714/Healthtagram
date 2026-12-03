@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../coach/korean_count.dart';
 import '../../data/app_store.dart';
+import '../../data/checkins.dart';
+import '../../data/history.dart';
 import '../../data/mock_data.dart';
 import '../../models/social.dart';
 import '../../theme/app_theme.dart';
@@ -16,9 +19,7 @@ class ProfileScreen extends StatelessWidget {
     return ValueListenableBuilder<List<Post>>(
       valueListenable: AppStore.posts,
       builder: (context, posts, _) {
-        // 내 게시물 + 샘플 그리드
-        final mine = posts.where((p) => p.user == me).toList();
-        final grid = [...mine, ...seedPosts(), ...seedPosts().reversed];
+        final grid = posts.where((p) => p.user == me).toList();
         return CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
@@ -36,12 +37,31 @@ class ProfileScreen extends StatelessWidget {
             ),
             SliverList.list(children: [
               _Header(postCount: grid.length),
-              const Padding(padding: EdgeInsets.fromLTRB(16, 20, 16, 0), child: _BadgeRow()),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+                child: _BadgeRow(),
+              ),
               const SectionHeader('운동 잔디', padding: EdgeInsets.fromLTRB(20, 24, 20, 12)),
-              const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: _Grass()),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _Grass(),
+              ),
               const SizedBox(height: 24),
               const _GridTabs(),
             ]),
+            if (grid.isEmpty)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(20, 36, 20, 140),
+                  child: Column(children: [
+                    Text('📸', style: TextStyle(fontSize: 34)),
+                    SizedBox(height: 8),
+                    Text('아직 올린 게시물이 없어요', style: AppText.h3),
+                    SizedBox(height: 4),
+                    Text('운동을 끝내고 오운완을 공유하거나 출석 인증을 올려보세요', style: AppText.caption, textAlign: TextAlign.center),
+                  ]),
+                ),
+              ),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(2, 2, 2, 120),
               sliver: SliverGrid.builder(
@@ -106,7 +126,13 @@ class _BadgeRow extends StatelessWidget {
   const _BadgeRow();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([History.I, CheckIns.I]), builder: (context, _) => _body(context));
+
+  Widget _body(BuildContext context) {
+    final h = History.I;
+    final s = h.bestKg('squat'), b = h.bestKg('bench'), d = h.bestKg('deadlift');
+    final total = s + b + d;
+    final streak = CheckIns.I.streakAt(DateTime.now());
     return Row(children: [
       Expanded(
         flex: 3,
@@ -122,14 +148,14 @@ class _BadgeRow extends StatelessWidget {
             ]),
             const SizedBox(height: 2),
             Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-              Text('425', style: AppText.num(32, weight: FontWeight.w900, color: AppColors.lime)),
+              Text(total > 0 ? kgText(total) : '-', style: AppText.num(32, weight: FontWeight.w900, color: AppColors.lime)),
               const Text(' kg', style: AppText.caption),
             ]),
             const Spacer(),
             Row(children: [
-              _lift('S', 160),
-              _lift('B', 100),
-              _lift('D', 165),
+              _lift('S', s),
+              _lift('B', b),
+              _lift('D', d),
             ]),
           ]),
         ),
@@ -144,15 +170,15 @@ class _BadgeRow extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('🔥', style: TextStyle(fontSize: 22)),
             const Spacer(),
-            Text('23', style: AppText.num(30, weight: FontWeight.w900, color: Colors.white)),
-            const Text('주 연속 출석', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white70)),
+            Text('$streak', style: AppText.num(30, weight: FontWeight.w900, color: Colors.white)),
+            const Text('일 연속 출석', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white70)),
           ]),
         ),
       ),
     ]);
   }
 
-  Widget _lift(String k, int kg) => Expanded(
+  Widget _lift(String k, double kg) => Expanded(
         child: Row(children: [
           Container(
             width: 18,
@@ -162,7 +188,7 @@ class _BadgeRow extends StatelessWidget {
             child: Text(k, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
           ),
           const SizedBox(width: 5),
-          Text('$kg', style: AppText.num(13, weight: FontWeight.w800)),
+          Text(kg > 0 ? kgText(kg) : '-', style: AppText.num(13, weight: FontWeight.w800, color: kg > 0 ? AppColors.text : AppColors.dim)),
         ]),
       );
 }
@@ -172,14 +198,17 @@ class _Grass extends StatelessWidget {
   const _Grass();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([History.I, CheckIns.I]), builder: (context, _) => _body(context));
+
+  Widget _body(BuildContext context) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     const weeks = 26;
     // 이번 주 토요일을 마지막 칸으로
     final end = today.add(Duration(days: 6 - today.weekday % 7));
     final start = end.subtract(const Duration(days: weeks * 7 - 1));
-    final total = activityHistory.length;
+    final levels = History.I.levels(extra: CheckIns.I.list.map((c) => c.time));
+    final total = levels.keys.where((d) => !d.isBefore(start)).length;
     return Card2(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -195,7 +224,7 @@ class _Grass extends StatelessWidget {
                   Builder(builder: (_) {
                     final date = start.add(Duration(days: w * 7 + d));
                     final future = date.isAfter(today);
-                    final lv = activityHistory[date] ?? 0;
+                    final lv = levels[date] ?? 0;
                     return Container(
                       width: cell,
                       height: cell,

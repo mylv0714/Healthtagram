@@ -5,13 +5,16 @@ import '../../coach/voice_coach.dart';
 import '../../coach/voice_pack.dart';
 import '../../data/app_store.dart';
 import '../../data/library.dart';
-import '../../data/mock_data.dart';
+import '../../data/history.dart';
+import '../../data/progression.dart';
+import '../../models/history.dart';
 import '../../models/routine.dart';
 import '../../models/workout.dart';
 import '../../theme/app_theme.dart';
 import '../checkin/checkin_sheet.dart';
 import '../library/exercise_library_screen.dart';
 import '../library/routine_edit_screen.dart';
+import '../record/record_screen.dart';
 import '../widgets/common.dart';
 import 'workout_screen.dart';
 import 'workout_sheets.dart';
@@ -26,13 +29,14 @@ class WorkoutHomeScreen extends StatefulWidget {
 }
 
 class _WorkoutHomeScreenState extends State<WorkoutHomeScreen> {
-  /// 헬스장 루틴 중 가장 오래 안 한 것을 추천 (recentWorkouts[0]이 가장 최근)
+  /// 헬스장 루틴 중 가장 오래 안 한 것을 추천 (기록의 0번이 가장 최근)
   static String? _recommended(List<Routine> rs) {
+    final recs = History.I.records;
     String? best;
     var bestAge = -1;
     for (final r in rs) {
       if (r.home || r.items.isEmpty) continue;
-      final idx = recentWorkouts.indexWhere((w) => w.title == r.name);
+      final idx = recs.indexWhere((w) => w.routineId == r.id || w.title == r.name);
       final age = idx < 0 ? 999 : idx;
       if (age > bestAge) {
         best = r.id;
@@ -47,7 +51,7 @@ class _WorkoutHomeScreenState extends State<WorkoutHomeScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Library.I,
+      listenable: Listenable.merge([Library.I, History.I]),
       builder: (context, _) {
         final rs = Library.I.routines;
         final rec = _recommended(rs);
@@ -88,11 +92,12 @@ class _WorkoutHomeScreenState extends State<WorkoutHomeScreen> {
                   const _LibraryRow(),
                 ]),
               ),
-              SliverToBoxAdapter(child: SectionHeader('최근 운동', action: '기록 보기', onAction: () => AppStore.tab.value = 1)),
+              if (History.I.records.isNotEmpty)
+                SliverToBoxAdapter(child: SectionHeader('최근 운동', action: '기록 보기', onAction: () => AppStore.tab.value = 1)),
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 sliver: SliverList.list(children: [
-                  for (final w in recentWorkouts.take(3)) _RecentRow(w),
+                  for (final w in History.I.records.take(3)) _RecentRow(w),
                   const SizedBox(height: 130),
                 ]),
               ),
@@ -204,6 +209,7 @@ class _RoutineHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = r.gradient.colors.first;
     final lib = Library.I;
+    final plan = lib.planFor(r);
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 260),
       switchInCurve: Curves.easeOutCubic,
@@ -250,7 +256,8 @@ class _RoutineHero extends StatelessWidget {
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text('아직 종목이 없어요. 편집에서 종목을 추가하세요', style: AppText.caption),
                 ),
-              for (final it in r.items) _ExerciseLine(lib.exercise(it.exerciseId), it.sets),
+              for (final line in plan) _ExerciseLine(line),
+              if (plan.any((l) => l.progress.kind != ProgressKind.firstTime)) _ProgressNote(plan),
               const SizedBox(height: 16),
               Row(children: [
                 _Stat('${r.items.length}', '종목'),
@@ -291,13 +298,17 @@ class _RoutineHero extends StatelessWidget {
 }
 
 class _ExerciseLine extends StatelessWidget {
-  final Exercise ex;
-  final List<PlannedSet> sets;
-  const _ExerciseLine(this.ex, this.sets);
+  final PlanLine line;
+  const _ExerciseLine(this.line);
 
   @override
   Widget build(BuildContext context) {
-    final top = sets.isEmpty ? 0.0 : sets.map((s) => s.kg).reduce((a, b) => a > b ? a : b);
+    final ex = line.ex;
+    final sets = line.sets;
+    final top = line.topKg;
+    final p = line.progress;
+    final up = p.kind == ProgressKind.up || p.kind == ProgressKind.moreReps;
+    final down = p.kind == ProgressKind.deload;
     final reps = sets.map((s) => s.reps).toSet();
     final repText = reps.isEmpty
         ? ''
@@ -313,8 +324,12 @@ class _ExerciseLine extends StatelessWidget {
         const SizedBox(width: 8),
         Text(
           '${sets.length}세트 · ${ex.weighted && top > 0 ? '${kgText(top)}kg · ' : ''}$repText',
-          style: AppText.num(13, weight: FontWeight.w600, color: AppColors.sub),
+          style: AppText.num(13, weight: FontWeight.w600, color: up ? AppColors.text : AppColors.sub),
         ),
+        if (up || down) ...[
+          const SizedBox(width: 6),
+          Icon(down ? Icons.south_rounded : Icons.north_rounded, size: 13, color: down ? AppColors.sky : AppColors.lime),
+        ],
       ]),
     );
   }
@@ -338,7 +353,9 @@ class _LibraryRow extends StatelessWidget {
   const _LibraryRow();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Library.I, builder: (context, _) => _body(context));
+
+  Widget _body(BuildContext context) {
     final lib = Library.I;
     final custom = lib.exercises.where((e) => e.custom).length;
     Widget tile(IconData icon, Color color, String title, String sub, VoidCallback onTap) => Expanded(
@@ -622,7 +639,15 @@ class _QuickRow extends StatelessWidget {
   const _QuickRow();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: History.I, builder: (context, _) => _body(context));
+
+  Widget _body(BuildContext context) {
+    final now = DateTime.now();
+    final h = History.I;
+    final done = h.daysInWeek(now);
+    final goal = h.weeklyGoal;
+    final monday = History.weekStart(now);
+    final dots = {for (final d in h.days) if (!d.isBefore(monday)) d.difference(monday).inDays};
     return IntrinsicHeight(
       child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Expanded(
@@ -650,15 +675,15 @@ class _QuickRow extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-                Text('3', style: AppText.num(30, weight: FontWeight.w900, color: AppColors.lime)),
-                Text(' / 5일', style: AppText.num(14, weight: FontWeight.w700, color: AppColors.sub)),
+                Text('$done', style: AppText.num(30, weight: FontWeight.w900, color: AppColors.lime)),
+                Text(' / $goal일', style: AppText.num(14, weight: FontWeight.w700, color: AppColors.sub)),
               ]),
               const SizedBox(height: 8),
-              const _WeekDots(done: {0, 1, 2}),
+              _WeekDots(done: dots),
               const SizedBox(height: 10),
               const Text('이번 주 목표', style: AppText.h3),
               const SizedBox(height: 2),
-              const Text('2일 더 하면 달성', style: AppText.caption),
+              Text(done >= goal ? '이번 주 목표 달성 🎉' : '${goal - done}일 더 하면 달성', style: AppText.caption),
             ]),
           ),
         ),
@@ -694,15 +719,19 @@ class _WeekDots extends StatelessWidget {
 
 // ─────────────────────────────────────────── 최근 운동
 class _RecentRow extends StatelessWidget {
-  final RecentWorkout w;
+  final WorkoutRecord w;
   const _RecentRow(this.w);
+
+  static const _wd = ['월', '화', '수', '목', '금', '토', '일'];
 
   @override
   Widget build(BuildContext context) {
-    final preset = Library.I.routines.where((r) => r.name == w.title).firstOrNull;
+    final preset = Library.I.routines.where((r) => r.id == w.routineId).firstOrNull ?? Library.I.routines.where((r) => r.name == w.title).firstOrNull;
+    final date = '${w.start.month}월 ${w.start.day}일 (${_wd[w.start.weekday - 1]})';
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Card2(
+        onTap: () => recordSheet(context, w),
         padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
         radius: 20,
         child: Row(children: [
@@ -719,9 +748,12 @@ class _RecentRow extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(w.title, style: AppText.h3.copyWith(fontSize: 15)),
+              Row(children: [
+                Flexible(child: Text(w.title, style: AppText.h3.copyWith(fontSize: 15), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                if (w.prs.isNotEmpty) ...[const SizedBox(width: 6), const Text('🏆', style: TextStyle(fontSize: 13))],
+              ]),
               const SizedBox(height: 3),
-              Text('${w.date} · ${w.minutes}분 · ${formatNum(w.volume)}kg', style: AppText.num(12, weight: FontWeight.w500, color: AppColors.sub)),
+              Text('$date · ${w.minutes}분 · ${formatNum(w.volume)}kg', style: AppText.num(12, weight: FontWeight.w500, color: AppColors.sub)),
             ]),
           ),
           if (preset != null)
@@ -738,6 +770,89 @@ class _RecentRow extends StatelessWidget {
               ),
             ),
         ]),
+      ),
+    );
+  }
+}
+
+/// 무게 제안 요약 + 켜고 끄기
+class _ProgressNote extends StatelessWidget {
+  final List<PlanLine> plan;
+  const _ProgressNote(this.plan);
+
+  @override
+  Widget build(BuildContext context) {
+    final ups = plan.where((l) => l.progress.kind == ProgressKind.up || l.progress.kind == ProgressKind.moreReps).toList();
+    final downs = plan.where((l) => l.progress.kind == ProgressKind.deload).length;
+    final text = ups.isNotEmpty
+        ? '지난번 목표를 채운 ${ups.length}종목 무게를 올렸어요${downs > 0 ? ' · $downs종목 디로드' : ''}'
+        : (downs > 0 ? '$downs종목은 무게를 10% 낮췄어요' : '지난 기록 무게로 목표 횟수에 다시 도전해요');
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+        decoration: BoxDecoration(color: AppColors.lime.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(14)),
+        child: Row(children: [
+          const Icon(Icons.trending_up_rounded, size: 18, color: AppColors.lime),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, height: 1.35))),
+          GestureDetector(
+            onTap: () => _detail(context),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 6),
+              child: Text('자세히', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.lime)),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  void _detail(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => ListenableBuilder(
+        listenable: History.I,
+        builder: (ctx, _) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const SheetHandle(),
+              const SizedBox(height: 14),
+              Row(children: [
+                const Expanded(child: Text('오늘 무게 제안', style: AppText.h1)),
+                Switch(value: History.I.autoProgress, onChanged: (v) => History.I.auto = v),
+              ]),
+              const SizedBox(height: 4),
+              Text('지난번에 목표 횟수를 모두 채우면 무게를 올리고, 두 번 연속 못 미치면 10% 낮춰요. 끄면 루틴에 적은 무게 그대로 시작해요.',
+                  style: AppText.caption.copyWith(height: 1.5)),
+              const SizedBox(height: 14),
+              for (final l in plan)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(l.ex.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 2),
+                        Text(l.progress.reason, style: AppText.caption),
+                      ]),
+                    ),
+                    if (l.last != null && l.ex.weighted && l.lastTopKg > 0)
+                      Text('${kgText(l.lastTopKg)} → ', style: AppText.num(13, weight: FontWeight.w600, color: AppColors.sub)),
+                    if (l.ex.weighted && l.topKg > 0) Text('${kgText(l.topKg)}kg', style: AppText.num(14, weight: FontWeight.w900)),
+                    const SizedBox(width: 8),
+                    Tag(l.progress.label,
+                        color: switch (l.progress.kind) {
+                          ProgressKind.up || ProgressKind.moreReps => AppColors.lime,
+                          ProgressKind.deload => AppColors.sky,
+                          _ => AppColors.sub,
+                        }),
+                  ]),
+                ),
+            ]),
+          ),
+        ),
       ),
     );
   }

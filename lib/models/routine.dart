@@ -81,15 +81,16 @@ class Routine {
         items: [for (final i in items) i.copy()],
       );
 
-  /// 종목 조회 함수를 받아 운동 세션 생성 (삭제된 종목은 건너뜀)
+  /// 루틴 계획 그대로 세션 생성 (기록 기반 제안 없이). 앱에서는 Library.sessionFor 를 쓴다.
   WorkoutSession toSession(Exercise? Function(String id) lookup) => WorkoutSession(
         title: name,
+        routineId: id,
         exercises: [
           for (final it in items)
             if (lookup(it.exerciseId) case final ex? when it.sets.isNotEmpty)
               ExerciseEntry(ex, [
                 for (final s in it.sets)
-                  SetEntry(kg: s.kg, targetReps: s.reps, previous: s.kg > 0 ? '${_kg(s.kg)} × ${s.reps}' : '${s.reps}회'),
+                  SetEntry(kg: s.kg, targetReps: s.reps),
               ]),
         ],
       );
@@ -115,4 +116,3 @@ class Routine {
       );
 }
 
-String _kg(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);

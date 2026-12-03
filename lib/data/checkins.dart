@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/checkin.dart';
-import 'mock_data.dart';
+import 'history.dart';
 
 /// 출석 인증 기록 + 내 헬스장. 기기에 저장된다.
 class CheckIns extends ChangeNotifier {
@@ -41,9 +41,9 @@ class CheckIns extends ChangeNotifier {
     return list.where((c) => _day(c.time) == d).firstOrNull;
   }
 
-  /// 연속 출석 일수 (오늘 아직 안 했으면 어제까지 기준). 샘플 운동 기록도 출석으로 본다.
+  /// 연속 출석 일수 (오늘 아직 안 했으면 어제까지 기준). 운동 기록이 있는 날도 출석으로 본다.
   int streakAt(DateTime now, {bool countToday = false}) {
-    final days = {for (final c in list) _day(c.time), ...activityHistory.keys.map(_day), if (countToday) _day(now)};
+    final days = {for (final c in list) _day(c.time), ...History.I.days, if (countToday) _day(now)};
     var d = _day(now);
     if (!days.contains(d)) d = d.subtract(const Duration(days: 1));
     var n = 0;

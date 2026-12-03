@@ -4,6 +4,7 @@ import '../../coach/korean_count.dart';
 import '../../coach/voice_coach.dart';
 import '../../coach/voice_pack.dart';
 import '../../data/app_store.dart';
+import '../../data/history.dart';
 import '../../data/library.dart';
 import '../../models/workout.dart';
 import '../../theme/app_theme.dart';
@@ -32,9 +33,21 @@ Future<void> startEmptyWorkout(BuildContext context) async {
   launchWorkout(context, WorkoutSession(title: '${ex.part.label} 운동', exercises: [_defaultEntry(ex)]));
 }
 
-ExerciseEntry _defaultEntry(Exercise ex) => ExerciseEntry(ex, [
-      for (var i = 0; i < 3; i++) SetEntry(kg: ex.weighted ? 20 : 0, targetReps: ex.weighted ? 10 : 15),
-    ]);
+/// 종목을 바로 추가할 때 기본 3세트. 지난 기록이 있으면 그 무게·횟수로.
+ExerciseEntry _defaultEntry(Exercise ex) {
+  final last = History.I.lastLog(ex.id);
+  return ExerciseEntry(ex, [
+    for (var i = 0; i < 3; i++)
+      () {
+        final s = last == null || last.sets.isEmpty ? null : last.sets[i < last.sets.length ? i : last.sets.length - 1];
+        return SetEntry(
+          kg: ex.weighted ? (s?.kg ?? 20) : 0,
+          targetReps: s?.target ?? (ex.weighted ? 10 : 15),
+          previous: History.I.previousText(ex.id, i),
+        );
+      }(),
+  ]);
+}
 
 // ═══════════════════════════════════════════ 보이스 코치 설정 시트
 Future<void> coachSettingsSheet(BuildContext context) {

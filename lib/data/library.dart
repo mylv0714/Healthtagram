@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/routine.dart';
 import '../models/workout.dart';
 import 'exercises.dart';
+import 'history.dart';
 
 /// 내 종목 / 내 루틴 저장소. 수정 즉시 기기에 저장된다.
 class Library extends ChangeNotifier {
@@ -81,7 +82,24 @@ class Library extends ChangeNotifier {
     _saveRt();
   }
 
-  WorkoutSession sessionFor(Routine r) => r.toSession(byId);
+  /// 오늘 이 루틴의 종목별 계획 (지난 기록 기반 무게 제안 반영)
+  List<PlanLine> planFor(Routine r) => [
+        for (final it in r.items)
+          if (byId(it.exerciseId) case final ex? when it.sets.isNotEmpty) History.I.planLine(ex, it.sets),
+      ];
+
+  /// 운동 세션 생성: 제안된 무게 + 세트 표 '이전' 칸은 지난 기록
+  WorkoutSession sessionFor(Routine r) => WorkoutSession(
+        title: r.name,
+        routineId: r.id,
+        exercises: [
+          for (final line in planFor(r))
+            ExerciseEntry(line.ex, [
+              for (var i = 0; i < line.sets.length; i++)
+                SetEntry(kg: line.sets[i].kg, targetReps: line.sets[i].reps, previous: History.I.previousText(line.ex.id, i)),
+            ]),
+        ],
+      );
 
   Set<BodyPart> partsOf(Routine r) => {for (final i in r.items) if (byId(i.exerciseId) case final e?) e.part};
 

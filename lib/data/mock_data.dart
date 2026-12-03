@@ -125,37 +125,3 @@ const meetups = [
   Meetup('토요일 하체 + 브런치', '토', '12/05', '10:00', '스포애니 역삼점', '1.2km', [BodyPart.legs], [uSeoyeon, uYuna, uHaeun], 5, '주말 하체 모임'),
   Meetup('벤치 PR 도전 보조 구해요', '일', '12/06', '15:00', '짐박스 선릉점', '2.0km', [BodyPart.chest], [uMinjae], 3, '3대 500 클럽'),
 ];
-
-/// 지난 6개월 운동 기록 (잔디 / 캘린더용): 날짜 -> 강도(0~4)
-final Map<DateTime, int> activityHistory = () {
-  final map = <DateTime, int>{};
-  final today = DateTime(_today.year, _today.month, _today.day);
-  for (var i = 0; i < 182; i++) {
-    final d = today.subtract(Duration(days: i));
-    final seed = (d.day * 7 + d.month * 13 + i) % 10;
-    if (d.weekday == DateTime.sunday && seed < 7) continue;
-    if (seed < 4) continue;
-    map[d] = 1 + (seed % 4);
-  }
-  return map;
-}();
-
-/// 최근 8주 주간 볼륨 (kg)
-const weeklyVolumes = <double>[31200, 28400, 35100, 33800, 38900, 36200, 41500, 24300];
-
-class RecentWorkout {
-  final String date;
-  final String title;
-  final int minutes;
-  final double volume;
-  final List<BodyPart> parts;
-  final bool pr;
-  const RecentWorkout(this.date, this.title, this.minutes, this.volume, this.parts, {this.pr = false});
-}
-
-const recentWorkouts = [
-  RecentWorkout('12월 1일 (화)', '등 · 이두 데이', 68, 10240, [BodyPart.back, BodyPart.arms], pr: true),
-  RecentWorkout('11월 30일 (월)', '가슴 · 삼두 데이', 72, 9870, [BodyPart.chest, BodyPart.arms]),
-  RecentWorkout('11월 28일 (토)', '하체 · 어깨 데이', 81, 14100, [BodyPart.legs, BodyPart.shoulders], pr: true),
-  RecentWorkout('11월 27일 (금)', '등 · 이두 데이', 65, 9950, [BodyPart.back, BodyPart.arms]),
-];

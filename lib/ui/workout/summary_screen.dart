@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../data/app_store.dart';
 import '../../data/checkins.dart';
+import '../../data/history.dart';
+import '../../models/history.dart';
 import '../../models/checkin.dart';
 import '../../models/social.dart';
 import '../../models/workout.dart';
@@ -24,9 +26,26 @@ class _SummaryScreenState extends State<SummaryScreen> with SingleTickerProvider
   final _caption = TextEditingController(text: '오늘도 오운완 💪');
 
   /// 운동 기록 기반 자동 출석 (오늘 이미 인증했으면 기존 기록)
-  late final CheckIn? _checkIn = (widget.session.elapsed.inMinutes >= 10 || widget.session.doneSets >= 3)
-      ? CheckIns.I.add(method: CheckInMethod.workout, gymName: CheckIns.I.gym?.name ?? '헬스장')
-      : CheckIns.I.today;
+  CheckIn? _checkIn;
+
+  /// 운동 기록 (요약 화면이 뜨면 바로 저장되므로 공유 없이 닫아도 남는다)
+  WorkoutRecord? _record;
+
+  @override
+  void initState() {
+    super.initState();
+    // 저장소 변경 알림이 빌드 도중에 나가지 않도록 첫 프레임 뒤에 저장
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final s = widget.session;
+      setState(() {
+        _record = History.I.save(s);
+        _checkIn = (s.elapsed.inMinutes >= 10 || s.doneSets >= 3)
+            ? CheckIns.I.add(method: CheckInMethod.workout, gymName: CheckIns.I.gym?.name ?? '헬스장')
+            : CheckIns.I.today;
+      });
+    });
+  }
 
   @override
   void dispose() {
@@ -37,6 +56,7 @@ class _SummaryScreenState extends State<SummaryScreen> with SingleTickerProvider
 
   void _done({required bool share}) {
     final s = widget.session;
+    _record ??= History.I.save(s);
     if (share) AppStore.share(s, _caption.text.trim());
     AppStore.endWorkout();
     if (share) AppStore.tab.value = 2; // 피드
@@ -47,7 +67,7 @@ class _SummaryScreenState extends State<SummaryScreen> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
-    final summary = WorkoutSummary.fromSession(s);
+    final summary = WorkoutSummary.fromSession(s, prs: _record?.prs.length ?? 0);
     return Scaffold(
       body: Stack(children: [
         Positioned(top: -200, left: -100, right: -100, child: Center(child: GlowBlob(AppColors.lime, size: 560, opacity: 0.14))),
@@ -94,6 +114,10 @@ class _SummaryScreenState extends State<SummaryScreen> with SingleTickerProvider
                     Text('🔥 ${ci.streak}일째', style: AppText.num(13, weight: FontWeight.w800, color: AppColors.fire)),
                   ]),
                 ),
+              ],
+              if (_record case final rec? when rec.prs.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _PrCard(rec.prs),
               ],
               const SizedBox(height: 24),
               Row(children: [
@@ -187,4 +211,43 @@ class _ConfettiPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ConfettiPainter o) => o.t != t;
+}
+
+/// 이번 운동에서 갱신한 개인 최고 기록
+class _PrCard extends StatelessWidget {
+  final List<PrHit> prs;
+  const _PrCard(this.prs);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      decoration: BoxDecoration(
+        color: AppColors.fire.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.fire.withValues(alpha: 0.35)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Text('🏆', style: TextStyle(fontSize: 18)),
+          const SizedBox(width: 6),
+          Text('신기록 ${prs.length}개', style: AppText.h3.copyWith(color: AppColors.fire)),
+        ]),
+        const SizedBox(height: 8),
+        for (final p in prs)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(children: [
+              Expanded(child: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
+              Text(p.label, style: AppText.caption),
+              const SizedBox(width: 8),
+              Text(p.valueText, style: AppText.num(15, weight: FontWeight.w900, color: AppColors.fire)),
+              const SizedBox(width: 6),
+              Text('(이전 ${p.previousText})',
+                  style: AppText.num(12, weight: FontWeight.w600, color: AppColors.sub)),
+            ]),
+          ),
+      ]),
+    );
+  }
 }
