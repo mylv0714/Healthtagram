@@ -108,6 +108,26 @@ void main() {
     });
   });
 
+  group('backup merge', () {
+    test('merges remote records once, newest first, and skips ones deleted here', () {
+      final a = History.I.save(session(DateTime(2026, 12, 2), bench, [(60, 8, 8)]))!;
+      final remote = [
+        WorkoutRecord.fromJson(a.toJson()), // 이미 있는 기록
+        WorkoutRecord(id: 'wremote1', title: '다른 폰', start: DateTime(2026, 12, 4), end: DateTime(2026, 12, 4, 1), exercises: [log(bench, [(65, 8, 8)])]),
+        WorkoutRecord(id: 'wremote2', title: '다른 폰', start: DateTime(2026, 11, 30), end: DateTime(2026, 11, 30, 1), exercises: [log(bench, [(55, 8, 8)])]),
+      ];
+      expect(History.I.mergeRemote(remote), 2);
+      expect(History.I.records.map((r) => r.id), ['wremote1', a.id, 'wremote2']);
+      expect(History.I.mergeRemote(remote), 0); // 두 번 합쳐도 그대로
+
+      History.I.delete('wremote1');
+      expect(History.I.pendingDeletes, contains('wremote1'));
+      expect(History.I.mergeRemote(remote), 0); // 지운 기록은 다시 받지 않음
+      History.I.deleteSynced('wremote1');
+      expect(History.I.pendingDeletes, isEmpty);
+    });
+  });
+
   group('progression', () {
     test('all targets hit → barbell legs +5kg, chest +2.5kg', () {
       expect(decide(squat, [log(squat, [(100, 5, 5), (100, 5, 5)])]).deltaKg, 5);

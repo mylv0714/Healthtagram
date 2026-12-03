@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/backend.dart';
 import '../../data/checkins.dart';
+import '../../data/cloud_sync.dart';
 import '../../data/community.dart';
 import '../../models/social.dart';
 import '../../theme/app_theme.dart';
@@ -70,6 +71,14 @@ class _AuthScreenState extends State<AuthScreen> {
       // 로그인 후: 서버 데이터 불러오기 + 출석 기록 합치기
       Community.I.refresh();
       CheckIns.I.syncWithServer();
+      final messenger = ScaffoldMessenger.of(context);
+      CloudSync.I.syncAll().then((r) {
+        if (r != null && (r.downloaded > 0 || r.libraryRestored)) {
+          messenger.showSnackBar(SnackBar(
+            content: Text(r.downloaded > 0 ? '백업해 둔 운동 기록 ${r.downloaded}개를 불러왔어요' : '백업해 둔 종목·루틴·설정을 불러왔어요'),
+          ));
+        }
+      });
       Navigator.pop(context, true);
       return;
     }

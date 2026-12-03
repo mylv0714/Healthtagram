@@ -29,6 +29,7 @@ class History extends ChangeNotifier {
 
   static const _kGoal = 'history.weeklyGoal';
   static const _kAuto = 'history.autoProgress';
+  static const _kDeleted = 'history.pendingDeletes';
 
   List<WorkoutRecord> records = [];
   int weeklyGoal = 4;
@@ -36,10 +37,19 @@ class History extends ChangeNotifier {
   File? _file;
   SharedPreferences? _prefs;
 
+  /// 서버 백업 연결 (CloudSync 가 등록)
+  void Function(WorkoutRecord r)? onSaved;
+  void Function(String id)? onDeleted;
+  VoidCallback? onPrefsChanged;
+
+  /// 지웠지만 아직 서버에서 지우지 못한 기록 id (다시 내려받지 않도록)
+  Set<String> pendingDeletes = {};
+
   Future<void> load(SharedPreferences prefs, {File? file}) async {
     _prefs = prefs;
     weeklyGoal = prefs.getInt(_kGoal) ?? 4;
     autoProgress = prefs.getBool(_kAuto) ?? true;
+    pendingDeletes = {...?prefs.getStringList(_kDeleted)};
     try {
       _file = file ?? await _defaultFile();
       if (await _file!.exists()) {
@@ -67,12 +77,14 @@ class History extends ChangeNotifier {
     weeklyGoal = v.clamp(1, 7);
     _prefs?.setInt(_kGoal, weeklyGoal);
     notifyListeners();
+    onPrefsChanged?.call();
   }
 
   set auto(bool v) {
     autoProgress = v;
     _prefs?.setBool(_kAuto, v);
     notifyListeners();
+    onPrefsChanged?.call();
   }
 
   Future<void> _writing = Future.value();
@@ -122,12 +134,46 @@ class History extends ChangeNotifier {
     records = [rec, ...records];
     _persist();
     notifyListeners();
+    onSaved?.call(rec);
     return rec;
   }
 
   void delete(String id) {
     records = records.where((r) => r.id != id).toList();
+    pendingDeletes = {...pendingDeletes, id};
+    _prefs?.setStringList(_kDeleted, pendingDeletes.toList());
     _persist();
+    notifyListeners();
+    onDeleted?.call(id);
+  }
+
+  /// 서버에서도 지워졌으면 대기 목록에서 뺀다
+  void deleteSynced(String id) {
+    pendingDeletes = {...pendingDeletes}..remove(id);
+    _prefs?.setStringList(_kDeleted, pendingDeletes.toList());
+  }
+
+  /// 서버(다른 기기)에서 받은 기록을 합친다. 새로 추가된 개수를 반환.
+  int mergeRemote(Iterable<WorkoutRecord> remote) {
+    final have = {for (final r in records) r.id};
+    final add = [for (final r in remote) if (!have.contains(r.id) && !pendingDeletes.contains(r.id)) r];
+    if (add.isEmpty) return 0;
+    records = [...records, ...add]..sort((a, b) => b.start.compareTo(a.start));
+    _persist();
+    notifyListeners();
+    return add.length;
+  }
+
+  /// 목표·무게 제안 설정을 서버 백업 값으로 덮어쓴다 (변경 알림 없이)
+  void applyPrefs({int? goal, bool? auto}) {
+    if (goal != null) {
+      weeklyGoal = goal.clamp(1, 7);
+      _prefs?.setInt(_kGoal, weeklyGoal);
+    }
+    if (auto != null) {
+      autoProgress = auto;
+      _prefs?.setBool(_kAuto, auto);
+    }
     notifyListeners();
   }
 

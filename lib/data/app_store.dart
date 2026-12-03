@@ -12,6 +12,7 @@ import '../models/social.dart';
 import '../models/workout.dart';
 import 'backend.dart';
 import 'checkins.dart';
+import 'cloud_sync.dart';
 import 'community.dart';
 import 'history.dart';
 import 'library.dart';
@@ -45,11 +46,14 @@ class AppStore {
       _applyVoice();
       prefs.setString(_kSettings, jsonEncode(settings.toJson()));
     });
+    // 운동 기록·종목·설정 서버 백업 연결
+    CloudSync.I.attach(prefs, settings);
     // 서버 연결 (로그인돼 있으면 피드·크루·출석 동기화는 화면이 뜬 뒤 진행)
     await Backend.I.init();
     if (Backend.I.signedIn) {
       Community.I.refresh();
       CheckIns.I.syncWithServer();
+      CloudSync.I.syncAll();
     }
   }
 

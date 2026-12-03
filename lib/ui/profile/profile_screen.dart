@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../coach/korean_count.dart';
 import '../../data/checkins.dart';
+import '../../data/cloud_sync.dart';
 import '../../data/history.dart';
 import '../../data/backend.dart';
 import '../../data/community.dart';
@@ -126,6 +127,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onTap: () {
               Navigator.pop(ctx);
               _editProfile(context);
+            },
+          ),
+          ListenableBuilder(
+            listenable: CloudSync.I,
+            builder: (ctx, _) {
+              final cs = CloudSync.I;
+              final last = cs.lastSync;
+              final when = last == null
+                  ? '아직 백업 전'
+                  : '마지막 백업 ${last.month}/${last.day} ${last.hour.toString().padLeft(2, '0')}:${last.minute.toString().padLeft(2, '0')}';
+              return ListTile(
+                leading: cs.syncing
+                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.4, color: AppColors.lime))
+                    : const Icon(Icons.cloud_done_rounded, color: AppColors.lime),
+                title: const Text('운동 기록 백업', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(cs.error ?? '$when · 운동 ${History.I.records.length}회 · 자동 백업 중', style: AppText.caption),
+                onTap: cs.syncing
+                    ? null
+                    : () async {
+                        final r = await cs.syncAll();
+                        if (!context.mounted || r == null) return;
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          content: Text(cs.error ?? '백업 완료 · 올림 ${r.uploaded} · 받음 ${r.downloaded}'),
+                        ));
+                      },
+              );
             },
           ),
           ListTile(

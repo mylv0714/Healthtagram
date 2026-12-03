@@ -20,6 +20,9 @@ class Library extends ChangeNotifier {
   List<Routine> routines = defaultRoutines();
   SharedPreferences? _prefs;
 
+  /// 서버 백업 연결 (CloudSync 가 등록)
+  VoidCallback? onChanged;
+
   Future<void> load(SharedPreferences prefs) async {
     _prefs = prefs;
     try {
@@ -106,10 +109,29 @@ class Library extends ChangeNotifier {
   void _saveEx() {
     _prefs?.setString(_kEx, jsonEncode([for (final e in exercises) e.toJson()]));
     notifyListeners();
+    onChanged?.call();
+  }
+
+  /// 서버 백업 값으로 덮어쓴다 (변경 알림 없이)
+  void applyRemote({List<dynamic>? exercisesJson, List<dynamic>? routinesJson}) {
+    try {
+      if (exercisesJson != null) {
+        exercises = [for (final j in exercisesJson) Exercise.fromJson((j as Map).cast<String, dynamic>())];
+        _prefs?.setString(_kEx, jsonEncode([for (final e in exercises) e.toJson()]));
+      }
+      if (routinesJson != null) {
+        routines = [for (final j in routinesJson) Routine.fromJson((j as Map).cast<String, dynamic>())];
+        _prefs?.setString(_kRt, jsonEncode([for (final r in routines) r.toJson()]));
+      }
+    } catch (e) {
+      debugPrint('library apply remote failed: $e');
+    }
+    notifyListeners();
   }
 
   void _saveRt() {
     _prefs?.setString(_kRt, jsonEncode([for (final r in routines) r.toJson()]));
     notifyListeners();
+    onChanged?.call();
   }
 }

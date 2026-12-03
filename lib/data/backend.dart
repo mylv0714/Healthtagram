@@ -99,6 +99,7 @@ class Backend extends ChangeNotifier {
 
   Future<String?> signIn(String email, String password) async {
     if (!_ready) return '서버에 연결할 수 없어요';
+    if (email.trim().isEmpty || password.isEmpty) return '이메일과 비밀번호를 입력해 주세요';
     try {
       await db.auth.signInWithPassword(email: email.trim(), password: password);
       await loadMe();
@@ -185,13 +186,16 @@ class Backend extends ChangeNotifier {
   /// 서버 오류 → 사용자용 한국어 문구
   static String errorText(Object e) {
     final s = e.toString();
+    debugPrint('backend error: $s');
     if (e is AuthException) {
       final m = e.message.toLowerCase();
-      if (m.contains('invalid login')) return '이메일 또는 비밀번호가 맞지 않아요';
+      if (m.contains('invalid login') || m.contains('invalid_credentials')) return '이메일 또는 비밀번호가 맞지 않아요';
       if (m.contains('already registered') || m.contains('already been registered')) return '이미 가입된 이메일이에요. 로그인해 주세요';
-      if (m.contains('password')) return '비밀번호는 6자 이상으로 정해 주세요';
+      if (m.contains('rate limit') || m.contains('too many')) return '요청이 많아요. 잠시 후 다시 시도해 주세요';
+      if (m.contains('missing') || m.contains('required')) return '이메일과 비밀번호를 입력해 주세요';
+      if (m.contains('at least') || m.contains('weak') || m.contains('short')) return '비밀번호는 6자 이상으로 정해 주세요';
       if (m.contains('email')) return '이메일 형식을 확인해 주세요';
-      return e.message;
+      return '로그인하지 못했어요 (${e.message})';
     }
     if (s.contains('profiles_nickname_key') || s.contains('duplicate key') && s.contains('nickname')) return '이미 쓰고 있는 닉네임이에요';
     if (s.contains('SocketException') || s.contains('Failed host lookup') || s.contains('ClientException')) return '인터넷 연결을 확인해 주세요';
