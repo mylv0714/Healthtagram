@@ -7,6 +7,7 @@ import '../../models/social.dart';
 import '../../theme/app_theme.dart';
 import '../auth/auth_screen.dart';
 import '../checkin/checkin_sheet.dart';
+import 'meetup_sheets.dart';
 import '../widgets/common.dart';
 import 'crew_detail_screen.dart';
 
@@ -84,6 +85,30 @@ class _CrewScreenState extends State<CrewScreen> {
                       ),
                     ),
                   ],
+                  SectionHeader('⚡ 다가오는 번개', action: '번개 열기', onAction: () => createMeetupSheet(context)),
+                  if (cm.meetups.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Card2(
+                        onTap: () => createMeetupSheet(context),
+                        padding: const EdgeInsets.all(16),
+                        child: const Row(children: [
+                          Text('⚡', style: TextStyle(fontSize: 26)),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text('같이 운동할 사람 모으기', style: AppText.h3),
+                              SizedBox(height: 2),
+                              Text('오늘 저녁 하체 같이? 번개를 열면 크루원에게 알림이 가요', style: AppText.caption),
+                            ]),
+                          ),
+                          Icon(Icons.add_circle_rounded, color: AppColors.lime),
+                        ]),
+                      ),
+                    )
+                  else
+                    for (final m in cm.meetups.take(5))
+                      Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: MeetupCard(m)),
                   SectionHeader(cm.myCrews.isEmpty ? '크루 둘러보기' : '다른 크루'),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),

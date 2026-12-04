@@ -53,8 +53,9 @@ class Community extends ChangeNotifier {
     notifyListeners();
     try {
       await Future.wait([_loadFollowing(), loadCrews()]);
-      await Future.wait([loadFeed(notify: false), _loadStories(), loadRanks()]);
+      await Future.wait([loadFeed(notify: false), _loadStories(), loadRanks(), loadNotices(notify: false), loadMeetups(notify: false)]);
       _startRealtime();
+      _startNoticeRealtime();
     } catch (e) {
       error = Backend.errorText(e);
     }
@@ -64,6 +65,10 @@ class Community extends ChangeNotifier {
 
   void clear() {
     ranks.clear();
+    notices = [];
+    meetups = [];
+    _noticeChannel?.unsubscribe();
+    _noticeChannel = null;
     feed = [];
     following = {};
     crews = [];
@@ -108,6 +113,7 @@ class Community extends ChangeNotifier {
       reactions: {'fire': r['fire'] as int? ?? 0, 'muscle': r['muscle'] as int? ?? 0, 'clap': r['clap'] as int? ?? 0},
       mine: {...((r['mine'] as List?) ?? const []).cast<String>()},
       crewIds: ((r['crew_ids'] as List?) ?? const []).cast<String>(),
+      comments: r['comments'] as int? ?? 0,
     );
   }
 
@@ -532,6 +538,205 @@ class Community extends ChangeNotifier {
       unawaited(loadRanks().then((_) => notifyListeners()));
     } catch (e) {
       debugPrint('crew notify failed: $e');
+    }
+  }
+
+  // ───────────────────────── 댓글
+  Future<List<Comment>> commentsOf(String postId) async {
+    final rows = await db.from('comments').select('*, profiles(nickname, palette)').eq('post_id', postId).order('created_at', ascending: true).limit(200);
+    return [for (final r in rows) Comment.fromRow(r)];
+  }
+
+  Post? _feedPost(String id) => feed.where((p) => p.id == id).firstOrNull;
+
+  Future<(Comment?, String?)> addComment(String postId, String body) async {
+    final t = body.trim();
+    if (t.isEmpty) return (null, '내용을 입력해 주세요');
+    try {
+      final r = await db.from('comments').insert({'post_id': postId, 'body': t}).select('*, profiles(nickname, palette)').single();
+      final p = _feedPost(postId);
+      if (p != null) {
+        p.comments++;
+        notifyListeners();
+      }
+      return (Comment.fromRow(r), null);
+    } catch (e) {
+      return (null, Backend.errorText(e));
+    }
+  }
+
+  Future<String?> deleteComment(Comment c) async {
+    try {
+      await db.from('comments').delete().eq('id', c.id);
+      final p = _feedPost(c.postId);
+      if (p != null && p.comments > 0) {
+        p.comments--;
+        notifyListeners();
+      }
+      return null;
+    } catch (e) {
+      return Backend.errorText(e);
+    }
+  }
+
+  Future<Post?> postById(String id) async {
+    final r = await db.from('feed').select().eq('id', id).maybeSingle();
+    return r == null ? null : _post(r);
+  }
+
+  // ───────────────────────── 번개 모임
+  /// 내가 볼 수 있는 다가오는 번개 (공개 + 내 크루). 시작 후 2시간까지는 '진행 중'으로 남긴다.
+  List<Meetup> meetups = [];
+
+  Future<void> loadMeetups({bool notify = true}) async {
+    if (!Backend.I.signedIn) return;
+    try {
+      final from = DateTime.now().subtract(const Duration(hours: 2)).toUtc().toIso8601String();
+      final rows = await db.from('meetup_list').select().gte('starts_at', from).order('starts_at', ascending: true).limit(100);
+      meetups = [for (final r in rows) Meetup.fromRow(r)];
+    } catch (e) {
+      debugPrint('meetups load failed: $e');
+    }
+    if (notify) notifyListeners();
+  }
+
+  List<Meetup> meetupsOf(String? crewId) => meetups.where((m) => m.crewId == crewId).toList();
+
+  Future<Meetup?> meetupById(String id) async {
+    final r = await db.from('meetup_list').select().eq('id', id).maybeSingle();
+    return r == null ? null : Meetup.fromRow(r);
+  }
+
+  Future<List<UserLite>> meetupMembers(String id) async {
+    final rows = await db.from('meetup_members').select('user_id, profiles(nickname, palette)').eq('meetup_id', id).order('joined_at', ascending: true);
+    return [
+      for (final r in rows)
+        UserLite.fromProfile(r['user_id'] as String, (r['profiles'] as Map)['nickname'] as String, (r['profiles'] as Map)['palette'] as int? ?? 0),
+    ];
+  }
+
+  static String _meetupError(Object e) {
+    final m = e.toString();
+    if (m.contains('meetup_full')) return '정원이 다 찼어요';
+    if (m.contains('meetup_started')) return '이미 시작한 번개예요';
+    if (m.contains('meetup_past')) return '지난 시각으로는 만들 수 없어요';
+    if (m.contains('meetup_too_far')) return '30일 안의 날짜로 정해 주세요';
+    if (m.contains('capacity_below_members')) return '이미 참여한 인원보다 적게 줄일 수 없어요';
+    if (m.contains('23505')) return '이미 참여했어요';
+    return Backend.errorText(e);
+  }
+
+  Future<String?> createMeetup({String? crewId, required String title, required String place, required DateTime startsAt, required int capacity, String note = ''}) async {
+    try {
+      await db.from('meetups').insert({
+        'crew_id': ?crewId,
+        'title': title.trim(),
+        'place': place.trim(),
+        'starts_at': startsAt.toUtc().toIso8601String(),
+        'capacity': capacity,
+        'note': note.trim(),
+      });
+      await loadMeetups();
+      return null;
+    } catch (e) {
+      return _meetupError(e);
+    }
+  }
+
+  Future<String?> joinMeetup(Meetup m) async {
+    try {
+      await db.from('meetup_members').insert({'meetup_id': m.id});
+      await loadMeetups();
+      return null;
+    } catch (e) {
+      return _meetupError(e);
+    }
+  }
+
+  Future<String?> leaveMeetup(Meetup m) async {
+    try {
+      await db.from('meetup_members').delete().match({'meetup_id': m.id, 'user_id': uid!});
+      await loadMeetups();
+      return null;
+    } catch (e) {
+      return _meetupError(e);
+    }
+  }
+
+  Future<String?> cancelMeetup(Meetup m) async {
+    try {
+      await db.from('meetups').delete().eq('id', m.id);
+      await loadMeetups();
+      return null;
+    } catch (e) {
+      return _meetupError(e);
+    }
+  }
+
+  // ───────────────────────── 알림함
+  List<Notice> notices = [];
+  RealtimeChannel? _noticeChannel;
+  int get unread => notices.where((n) => !n.read).length;
+
+  Future<void> loadNotices({bool notify = true}) async {
+    if (!Backend.I.signedIn) return;
+    try {
+      final rows = await db.from('notifications').select('*, profiles!notifications_actor_fkey(nickname, palette)').order('created_at', ascending: false).limit(80);
+      notices = [for (final r in rows) Notice.fromRow(r)];
+    } catch (e) {
+      debugPrint('notices load failed: $e');
+    }
+    if (notify) notifyListeners();
+  }
+
+  Future<void> markAllRead() async {
+    if (unread == 0) return;
+    notices = [for (final n in notices) n.copyWith(read: true)];
+    notifyListeners();
+    try {
+      await db.from('notifications').update({'read': true}).eq('user_id', uid!).eq('read', false);
+    } catch (e) {
+      debugPrint('mark read failed: $e');
+    }
+  }
+
+  /// 새 알림: 알림함 갱신 + 휴대폰 알림 (앱이 켜져 있거나 백그라운드에 살아 있을 때)
+  void _startNoticeRealtime() {
+    if (_noticeChannel != null || !Backend.I.signedIn) return;
+    _noticeChannel = db
+        .channel('my-notifications')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'notifications',
+          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'user_id', value: uid!),
+          callback: (p) => _onNotice(p.newRecord['id'] as String?),
+        )
+        .subscribe();
+  }
+
+  Future<void> _onNotice(String? id) async {
+    if (id == null) return;
+    try {
+      final r = await db.from('notifications').select('*, profiles!notifications_actor_fkey(nickname, palette)').eq('id', id).maybeSingle();
+      if (r == null) return;
+      final n = Notice.fromRow(r);
+      if (notices.any((x) => x.id == n.id)) return;
+      notices = [n, ...notices];
+      notifyListeners();
+      final who = n.actor?.name ?? '누군가';
+      final title = switch (n.kind) {
+        NoticeKind.comment => '💬 $who님의 댓글',
+        NoticeKind.reaction => '${Notice.reactionEmoji[n.body] ?? '🔥'} $who님이 반응했어요',
+        NoticeKind.follow => '🙋 새 팔로워',
+        NoticeKind.meetupJoin => '⚡ 번개 참여',
+        NoticeKind.meetupNew => '⚡ 크루 번개',
+      };
+      await Notifier.social(title, '$who${n.text}');
+      if (n.kind == NoticeKind.comment || n.kind == NoticeKind.reaction) unawaited(loadFeed());
+      if (n.kind == NoticeKind.meetupJoin || n.kind == NoticeKind.meetupNew) unawaited(loadMeetups());
+    } catch (e) {
+      debugPrint('notice failed: $e');
     }
   }
 }

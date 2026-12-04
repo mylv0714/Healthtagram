@@ -98,6 +98,11 @@ class AppTheme {
         contentTextStyle: TextStyle(fontFamily: 'Pretendard', color: AppColors.text, fontWeight: FontWeight.w600),
         behavior: SnackBarBehavior.floating,
       ),
+      // 힌트는 입력한 글자와 확실히 구분되게 흐리게
+      inputDecorationTheme: const InputDecorationTheme(
+        hintStyle: TextStyle(fontFamily: 'Pretendard', color: AppColors.dim, fontWeight: FontWeight.w500),
+        prefixIconColor: AppColors.sub,
+      ),
       sliderTheme: const SliderThemeData(activeTrackColor: AppColors.lime, thumbColor: AppColors.lime, inactiveTrackColor: AppColors.surface3),
       splashColor: Colors.white10,
       highlightColor: Colors.transparent,

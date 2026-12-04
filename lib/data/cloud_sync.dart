@@ -222,7 +222,7 @@ class CloudSync extends ChangeNotifier {
       // 2) 서버 기록 내려받아 합치기
       final remote = <WorkoutRecord>[];
       for (var from = 0;; from += 1000) {
-        final rows = await _db.from('workouts').select('data').eq('user_id', uid).order('started_at').range(from, from + 999);
+        final rows = await _db.from('workouts').select('data').eq('user_id', uid).order('started_at', ascending: true).range(from, from + 999);
         for (final r in rows) {
           try {
             remote.add(WorkoutRecord.fromJson((r['data'] as Map).cast<String, dynamic>()));

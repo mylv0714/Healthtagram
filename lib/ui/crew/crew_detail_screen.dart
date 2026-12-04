@@ -6,6 +6,7 @@ import '../../models/social.dart';
 import '../../theme/app_theme.dart';
 import '../checkin/checkin_sheet.dart';
 import '../feed/feed_screen.dart';
+import 'meetup_sheets.dart';
 import '../widgets/common.dart';
 
 /// 크루 상세: 이번 주 챌린지 / 오늘 출석 / 주간 출석 랭킹 / 크루 피드
@@ -233,6 +234,15 @@ class _CrewDetailScreenState extends State<CrewDetailScreen> {
                         ]),
                       ),
                     ),
+                    SectionHeader('⚡ 크루 번개', action: '번개 열기', onAction: () => createMeetupSheet(context, crew: c)),
+                    if (Community.I.meetupsOf(c.id).isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Text('잡힌 번개가 없어요. 같이 운동할 날을 잡아 보세요', style: AppText.caption),
+                      )
+                    else
+                      for (final m in Community.I.meetupsOf(c.id))
+                        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: MeetupCard(m, showCrew: false)),
                     SectionHeader('오늘 출석 ${today.length} / ${c.members}'),
                     SizedBox(
                       height: 112,

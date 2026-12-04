@@ -115,7 +115,7 @@ class Post {
   final Map<String, int> reactions;
   final Set<String> mine;
   final List<String> crewIds;
-  final int comments;
+  int comments;
 
   Post({
     required this.id,
@@ -221,4 +221,146 @@ class CrewRank {
       CheckInMethod.values.asNameMap()[r['today_method']],
     );
   }
+}
+
+/// 게시물 댓글
+class Comment {
+  final String id;
+  final String postId;
+  final UserLite user;
+  final String body;
+  final DateTime createdAt;
+  const Comment({required this.id, required this.postId, required this.user, required this.body, required this.createdAt});
+
+  factory Comment.fromRow(Map<String, dynamic> r) {
+    final p = (r['profiles'] as Map?)?.cast<String, dynamic>() ?? const {};
+    return Comment(
+      id: r['id'] as String,
+      postId: r['post_id'] as String,
+      user: UserLite.fromProfile(r['user_id'] as String, p['nickname'] as String? ?? '?', p['palette'] as int? ?? 0),
+      body: r['body'] as String,
+      createdAt: DateTime.parse(r['created_at'] as String).toLocal(),
+    );
+  }
+}
+
+/// 번개 모임 (crewId 가 없으면 모두에게 공개)
+class Meetup {
+  final String id;
+  final String? crewId;
+  final String? crewName;
+  final String? crewEmblem;
+  final UserLite host;
+  final String title;
+  final String place;
+  final DateTime startsAt;
+  final int capacity;
+  final String note;
+  final int joinedCount;
+  final bool joined;
+
+  const Meetup({
+    required this.id,
+    this.crewId,
+    this.crewName,
+    this.crewEmblem,
+    required this.host,
+    required this.title,
+    required this.place,
+    required this.startsAt,
+    required this.capacity,
+    this.note = '',
+    required this.joinedCount,
+    required this.joined,
+  });
+
+  factory Meetup.fromRow(Map<String, dynamic> r) => Meetup(
+        id: r['id'] as String,
+        crewId: r['crew_id'] as String?,
+        crewName: r['crew_name'] as String?,
+        crewEmblem: r['crew_emblem'] as String?,
+        host: UserLite.fromProfile(r['host'] as String, r['host_nickname'] as String? ?? '?', r['host_palette'] as int? ?? 0),
+        title: r['title'] as String,
+        place: r['place'] as String,
+        startsAt: DateTime.parse(r['starts_at'] as String).toLocal(),
+        capacity: r['capacity'] as int? ?? 6,
+        note: r['note'] as String? ?? '',
+        joinedCount: r['joined_count'] as int? ?? 0,
+        joined: r['joined'] as bool? ?? false,
+      );
+
+  bool get full => joinedCount >= capacity;
+  bool get started => DateTime.now().isAfter(startsAt);
+  int get left => (capacity - joinedCount).clamp(0, capacity);
+
+  /// "오늘 19:30" / "내일 07:00" / "12/8 (화) 19:30"
+  String get whenLabel {
+    final now = DateTime.now();
+    final d = DateTime(startsAt.year, startsAt.month, startsAt.day);
+    final diff = d.difference(DateTime(now.year, now.month, now.day)).inDays;
+    final hm = '${startsAt.hour.toString().padLeft(2, '0')}:${startsAt.minute.toString().padLeft(2, '0')}';
+    const wd = ['월', '화', '수', '목', '금', '토', '일'];
+    final day = switch (diff) { 0 => '오늘', 1 => '내일', 2 => '모레', _ => '${startsAt.month}/${startsAt.day} (${wd[startsAt.weekday - 1]})' };
+    return '$day $hm';
+  }
+}
+
+enum NoticeKind { comment, reaction, follow, meetupJoin, meetupNew }
+
+/// 알림함 한 줄
+class Notice {
+  final String id;
+  final NoticeKind kind;
+  final UserLite? actor;
+  final String? postId;
+  final String? meetupId;
+  final String body;
+  final bool read;
+  final DateTime createdAt;
+  const Notice({
+    required this.id,
+    required this.kind,
+    this.actor,
+    this.postId,
+    this.meetupId,
+    this.body = '',
+    required this.read,
+    required this.createdAt,
+  });
+
+  static const _kinds = {
+    'comment': NoticeKind.comment,
+    'reaction': NoticeKind.reaction,
+    'follow': NoticeKind.follow,
+    'meetup_join': NoticeKind.meetupJoin,
+    'meetup_new': NoticeKind.meetupNew,
+  };
+
+  factory Notice.fromRow(Map<String, dynamic> r) {
+    final p = (r['profiles'] as Map?)?.cast<String, dynamic>();
+    return Notice(
+      id: r['id'] as String,
+      kind: _kinds[r['kind']] ?? NoticeKind.comment,
+      actor: r['actor'] == null || p == null ? null : UserLite.fromProfile(r['actor'] as String, p['nickname'] as String? ?? '?', p['palette'] as int? ?? 0),
+      postId: r['post_id'] as String?,
+      meetupId: r['meetup_id'] as String?,
+      body: r['body'] as String? ?? '',
+      read: r['read'] as bool? ?? false,
+      createdAt: DateTime.parse(r['created_at'] as String).toLocal(),
+    );
+  }
+
+  Notice copyWith({bool? read}) =>
+      Notice(id: id, kind: kind, actor: actor, postId: postId, meetupId: meetupId, body: body, read: read ?? this.read, createdAt: createdAt);
+
+  static const reactionEmoji = {'fire': '🔥', 'muscle': '💪', 'clap': '👏'};
+
+  /// 알림 문장 (이름 뒤에 붙는 부분)
+  String get text => switch (kind) {
+        NoticeKind.comment => '님이 댓글을 남겼어요: $body',
+        NoticeKind.reaction => '님이 내 게시물에 ${reactionEmoji[body] ?? '🔥'} 반응을 남겼어요',
+        NoticeKind.follow => '님이 나를 팔로우해요',
+        NoticeKind.meetupJoin => '님이 번개에 참여했어요 · $body',
+        NoticeKind.meetupNew => '님이 크루 번개를 열었어요 · $body',
+      };
 }

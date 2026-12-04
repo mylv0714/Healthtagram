@@ -32,7 +32,20 @@ class Notifier {
     return await android?.requestNotificationsPermission() ?? false;
   }
 
+  static const _social = AndroidNotificationDetails(
+    'healthtagram.social',
+    '댓글·번개 소식',
+    channelDescription: '댓글, 리액션, 팔로우, 번개 모임 알림',
+    importance: Importance.defaultImportance,
+    icon: 'ic_stat_coach',
+  );
+
   static int _id = 100;
+
+  static Future<void> social(String title, String body) async {
+    if (!_ready) return;
+    await _plugin.show(id: _id++, title: title, body: body, notificationDetails: const NotificationDetails(android: _social));
+  }
 
   static Future<void> crew(String title, String body) async {
     if (!_ready) return;

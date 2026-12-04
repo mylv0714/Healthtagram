@@ -12,6 +12,8 @@ import '../checkin/checkin_sheet.dart';
 import '../profile/user_screen.dart';
 import '../widgets/common.dart';
 import '../widgets/post_art.dart';
+import 'comments_sheet.dart';
+import 'notices_screen.dart';
 
 class FeedScreen extends StatelessWidget {
   const FeedScreen({super.key});
@@ -37,7 +39,22 @@ class FeedScreen extends StatelessWidget {
                 titleSpacing: 20,
                 title: const _Wordmark(),
                 actions: [
-                  if (signed) RoundIcon(Icons.person_search_rounded, onTap: () => peopleSearchSheet(context)),
+                  if (signed) ...[
+                    RoundIcon(
+                      Icons.notifications_rounded,
+                      onTap: () => Navigator.push(context, NoticesScreen.route()),
+                      badge: cm.unread == 0
+                          ? null
+                          : Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                              constraints: const BoxConstraints(minWidth: 18),
+                              decoration: BoxDecoration(color: AppColors.fire, borderRadius: BorderRadius.circular(100), border: Border.all(color: AppColors.bg, width: 2)),
+                              child: Text(cm.unread > 99 ? '99+' : '${cm.unread}', textAlign: TextAlign.center, style: AppText.num(10.5, weight: FontWeight.w900, color: Colors.white)),
+                            ),
+                    ),
+                    const SizedBox(width: 8),
+                    RoundIcon(Icons.person_search_rounded, onTap: () => peopleSearchSheet(context)),
+                  ],
                   const SizedBox(width: 16),
                 ],
               ),
@@ -325,6 +342,8 @@ class _PostCardState extends State<PostCard> {
             _ReactionPill('💪', p.reactions['muscle'] ?? 0, p.mine.contains('muscle'), AppColors.lime, () => _toggle('muscle')),
             const SizedBox(width: 8),
             _ReactionPill('👏', p.reactions['clap'] ?? 0, p.mine.contains('clap'), AppColors.sky, () => _toggle('clap')),
+            const SizedBox(width: 8),
+            _CommentPill(p.comments, () => commentsSheet(context, p)),
             const Spacer(),
             if (p.crewIds.isNotEmpty)
               for (final c in p.crewIds.map(Community.I.crew).whereType<Crew>().take(2))
@@ -332,8 +351,34 @@ class _PostCardState extends State<PostCard> {
           ]),
         ),
         const SizedBox(height: 10),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: _Caption(p)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: p.comments > 0 ? () => commentsSheet(context, p) : null, child: _Caption(p)),
+        ),
       ]),
+    );
+  }
+}
+
+class _CommentPill extends StatelessWidget {
+  final int count;
+  final VoidCallback onTap;
+  const _CommentPill(this.count, this.onTap);
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onTap: onTap,
+      scale: 0.88,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(100)),
+        child: Row(children: [
+          const Icon(Icons.chat_bubble_outline_rounded, size: 16, color: AppColors.sub),
+          const SizedBox(width: 5),
+          Text('$count', style: AppText.num(13, weight: FontWeight.w800)),
+        ]),
+      ),
     );
   }
 }
