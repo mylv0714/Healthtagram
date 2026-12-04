@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../models/body.dart';
 import '../../models/checkin.dart';
 import '../../models/social.dart';
 import '../../models/workout.dart';
@@ -104,78 +105,119 @@ class WorkoutCardArt extends StatelessWidget {
   Widget _divider() => Container(margin: const EdgeInsets.symmetric(horizontal: 12), width: 1, height: 14, color: AppColors.line);
 }
 
-/// 바디 체크 카드 (사진 업로드 전 플레이스홀더 아트)
-class BodyCheckArt extends StatelessWidget {
-  final BodyCheck b;
+/// 몸 변화 카드 (비포·애프터). 사진이 없으면 숫자 카드로 그린다.
+/// [before]/[after] 를 주면 URL 대신 그 이미지를 쓴다 (공유 전 미리보기).
+class BodyShowArt extends StatelessWidget {
+  final BodyShow b;
   final bool compact;
-  const BodyCheckArt(this.b, {super.key, this.compact = false});
+  final ImageProvider? before;
+  final ImageProvider? after;
+  const BodyShowArt(this.b, {super.key, this.compact = false, this.before, this.after});
+
+  ImageProvider? get _before => before ?? (b.beforeUrl == null ? null : NetworkImage(b.beforeUrl!));
+  ImageProvider? get _after => after ?? (b.afterUrl == null ? null : NetworkImage(b.afterUrl!));
+
+  String get _span => b.days < 14 ? '${b.days}일' : '${b.weeks}주';
+
+  static String _delta(double d) => '${d > 0 ? '+' : d < 0 ? '−' : '±'}${d.abs().toStringAsFixed(1)}';
 
   @override
   Widget build(BuildContext context) {
+    final photos = _before != null && _after != null;
     return ClipRRect(
       borderRadius: BorderRadius.circular(compact ? 3 : 24),
       child: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2B1F4A), Color(0xFF131019), Color(0xFF3A1A2A)]),
         ),
-        child: Stack(children: [
-          Positioned(top: -60, left: -40, child: GlowBlob(AppColors.violet, size: 280, opacity: 0.5)),
-          Positioned(bottom: -80, right: -60, child: GlowBlob(AppColors.pink, size: 280, opacity: 0.4)),
-          if (compact)
-            const Center(child: Icon(Icons.accessibility_new_rounded, size: 54, color: Colors.white24))
-          else ...[
-            Row(children: [
-              Expanded(child: _half('${b.weeks}주 전', 0.18)),
-              Container(width: 2, color: Colors.white.withValues(alpha: 0.12)),
-              Expanded(child: _half('오늘', 0.34)),
-            ]),
-            Positioned(
-              top: 18,
-              left: 18,
-              child: Tag('${b.goal} D-42', color: AppColors.violet, icon: Icons.photo_camera_rounded, filled: true, fontSize: 12),
-            ),
-            Positioned(left: 14, right: 14, bottom: 14, child: _stats()),
-          ],
-        ]),
+        child: compact
+            ? (photos ? Image(image: _after!, fit: BoxFit.cover) : const Center(child: Icon(Icons.accessibility_new_rounded, size: 54, color: Colors.white24)))
+            : Stack(children: [
+                if (photos)
+                  Row(children: [
+                    Expanded(child: Image(image: _before!, fit: BoxFit.cover, height: double.infinity, errorBuilder: (_, _, _) => const ColoredBox(color: AppColors.surface2))),
+                    Container(width: 2, color: Colors.black),
+                    Expanded(child: Image(image: _after!, fit: BoxFit.cover, height: double.infinity, errorBuilder: (_, _, _) => const ColoredBox(color: AppColors.surface2))),
+                  ])
+                else ...[
+                  Positioned(top: -60, left: -40, child: GlowBlob(AppColors.violet, size: 280, opacity: 0.5)),
+                  Positioned(bottom: -80, right: -60, child: GlowBlob(AppColors.pink, size: 280, opacity: 0.4)),
+                  Positioned.fill(bottom: 90, child: _hero()),
+                ],
+                Positioned(
+                  top: 14,
+                  left: 0,
+                  right: 0,
+                  child: Center(child: Tag('$_span의 변화', color: AppColors.violet, icon: Icons.trending_down_rounded, filled: true, fontSize: 12)),
+                ),
+                // 날짜는 얼굴을 가리지 않게 아래쪽, 수치 바로 위에
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: 12,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    if (photos) ...[
+                      Row(children: [
+                        Expanded(child: Center(child: _date('${b.from.month}/${b.from.day}'))),
+                        Expanded(child: Center(child: _date('${b.to.month}/${b.to.day}'))),
+                      ]),
+                      const SizedBox(height: 8),
+                    ],
+                    _stats(),
+                  ]),
+                ),
+              ]),
       ),
     );
   }
 
-  Widget _half(String label, double alpha) => Stack(children: [
-        Center(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 70),
-            child: Icon(Icons.accessibility_new_rounded, size: 150, color: Colors.white.withValues(alpha: alpha)),
-          ),
-        ),
-        Positioned(
-          top: 58,
-          left: 0,
-          right: 0,
-          child: Center(child: Text(label, style: AppText.label.copyWith(color: Colors.white70, fontSize: 12))),
-        ),
-      ]);
+  Widget _date(String label) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(100)),
+        child: Text(label, style: AppText.num(12, weight: FontWeight.w800, color: Colors.white)),
+      );
+
+  /// 사진 없이 숫자만 자랑할 때: 체중 변화를 크게
+  Widget _hero() {
+    final d = b.weightDelta ?? b.fatDelta;
+    final unit = b.weightDelta != null ? 'kg' : '%p';
+    return Center(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.accessibility_new_rounded, size: 64, color: Colors.white24),
+        const SizedBox(height: 6),
+        if (d != null)
+          Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+            Text(_delta(d), style: AppText.num(64, weight: FontWeight.w900, color: Colors.white)),
+            Text(unit, style: AppText.num(20, weight: FontWeight.w800, color: Colors.white70)),
+          ]),
+        Text(b.weightDelta != null ? '체중' : '체지방', style: AppText.label.copyWith(color: Colors.white70)),
+      ]),
+    );
+  }
 
   Widget _stats() => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white10)),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white10)),
         child: Row(children: [
-          Expanded(child: _metric('체중', '${b.weight}', 'kg', b.weightDelta)),
+          Expanded(child: _metric('체중', b.weightFrom, b.weightTo, 'kg')),
           Container(width: 1, height: 34, color: Colors.white12),
-          Expanded(child: _metric('체지방', '${b.bodyFat}', '%', b.bodyFatDelta)),
+          Expanded(child: _metric('체지방', b.fatFrom, b.fatTo, '%')),
         ]),
       );
 
-  Widget _metric(String label, String v, String unit, double delta) => Column(children: [
-        Text(label, style: AppText.caption),
-        const SizedBox(height: 4),
-        Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Text(v, style: AppText.num(22, weight: FontWeight.w900)),
-          Text(unit, style: const TextStyle(fontSize: 12, color: AppColors.sub)),
-          const SizedBox(width: 6),
-          Text('${delta < 0 ? '▼' : '▲'}${delta.abs()}', style: AppText.num(12, weight: FontWeight.w800, color: delta < 0 ? AppColors.lime : AppColors.fire)),
-        ]),
-      ]);
+  Widget _metric(String label, double? from, double? to, String unit) {
+    final has = to != null;
+    final delta = from != null && to != null ? to - from : null;
+    return Column(children: [
+      Text(label, style: AppText.caption),
+      const SizedBox(height: 4),
+      Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+        Text(has ? to.toStringAsFixed(1) : '-', style: AppText.num(21, weight: FontWeight.w900)),
+        if (has) Text(unit, style: const TextStyle(fontSize: 12, color: AppColors.sub)),
+      ]),
+      if (delta != null) Text('${_delta(delta)}${unit == '%' ? '%p' : unit}', style: AppText.num(12, weight: FontWeight.w800, color: delta <= 0 ? AppColors.lime : AppColors.fire)),
+    ]);
+  }
 }
 
 class _StripePainter extends CustomPainter {
@@ -205,7 +247,7 @@ class PostMedia extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (post.workout != null) return WorkoutCardArt(post.workout!, compact: compact);
-    if (post.body != null) return BodyCheckArt(post.body!, compact: compact);
+    if (post.body != null) return BodyShowArt(post.body!, compact: compact);
     if (post.checkIn != null) return CheckInArt(post.checkIn!, compact: compact);
     return Container(color: AppColors.surface2);
   }

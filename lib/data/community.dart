@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/body.dart';
 import '../models/checkin.dart';
 import '../models/social.dart';
 import 'backend.dart';
@@ -103,6 +104,7 @@ class Community extends ChangeNotifier {
       caption: r['caption'] as String? ?? '',
       workout: type == PostType.workout && payload.isNotEmpty ? WorkoutSummary.fromJson(payload) : null,
       checkIn: ci,
+      body: type == PostType.body && payload.isNotEmpty ? BodyShow.fromJson(payload) : null,
       reactions: {'fire': r['fire'] as int? ?? 0, 'muscle': r['muscle'] as int? ?? 0, 'clap': r['clap'] as int? ?? 0},
       mine: {...((r['mine'] as List?) ?? const []).cast<String>()},
       crewIds: ((r['crew_ids'] as List?) ?? const []).cast<String>(),
@@ -177,6 +179,14 @@ class Community extends ChangeNotifier {
 
   Future<void> deletePost(Post p) async {
     await db.from('posts').delete().eq('id', p.id);
+    final b = p.body;
+    if (b != null) {
+      final paths = [
+        for (final u in [b.beforeUrl, b.afterUrl])
+          if (u != null && u.contains('/photos/')) Uri.decodeComponent(u.substring(u.indexOf('/photos/') + 8)),
+      ];
+      if (paths.isNotEmpty) unawaited(db.storage.from('photos').remove(paths).then((_) {}, onError: (_) {}));
+    }
     feed = feed.where((x) => x.id != p.id).toList();
     notifyListeners();
   }
@@ -195,6 +205,39 @@ class Community extends ChangeNotifier {
       await loadFeed();
       return null;
     } catch (e) {
+      return Backend.errorText(e);
+    }
+  }
+
+  /// 몸 변화 공유. 사진은 사용자가 고른 비포·애프터 2장만 공개 저장소에 올린다.
+  Future<String?> postBody(BodyShow show, {File? before, File? after, required String caption, List<String> crewIds = const []}) async {
+    if (!Backend.I.signedIn) return '로그인이 필요해요';
+    final uploaded = <String>[];
+    try {
+      Future<String> up(File f, String tag) async {
+        final path = '$uid/body_${DateTime.now().millisecondsSinceEpoch}_$tag.jpg';
+        await db.storage.from('photos').upload(path, f, fileOptions: const FileOptions(contentType: 'image/jpeg'));
+        uploaded.add(path);
+        return publicUrl(path);
+      }
+
+      final payload = BodyShow(
+        from: show.from,
+        to: show.to,
+        weightFrom: show.weightFrom,
+        weightTo: show.weightTo,
+        fatFrom: show.fatFrom,
+        fatTo: show.fatTo,
+        pose: show.pose,
+        beforeUrl: before == null ? null : await up(before, 'before'),
+        afterUrl: after == null ? null : await up(after, 'after'),
+      );
+      final row = await db.from('posts').insert({'type': 'body', 'caption': caption, 'payload': payload.toJson()}).select('id').single();
+      await _tagCrews(row['id'] as String, crewIds);
+      await loadFeed();
+      return null;
+    } catch (e) {
+      if (uploaded.isNotEmpty) unawaited(db.storage.from('photos').remove(uploaded).then((_) {}, onError: (_) {}));
       return Backend.errorText(e);
     }
   }

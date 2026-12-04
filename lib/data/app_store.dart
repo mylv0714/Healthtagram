@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../coach/coach_media.dart';
@@ -11,6 +12,7 @@ import '../coach/voice_speaker.dart';
 import '../models/social.dart';
 import '../models/workout.dart';
 import 'backend.dart';
+import 'body_store.dart';
 import 'checkins.dart';
 import 'cloud_sync.dart';
 import 'community.dart';
@@ -32,7 +34,8 @@ class AppStore {
   /// 앱 시작 시 저장된 설정/종목/루틴/출석 기록을 불러온다
   static Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
-    await Future.wait([Library.I.load(prefs), CheckIns.I.load(prefs), History.I.load(prefs)]);
+    final docs = await getApplicationDocumentsDirectory();
+    await Future.wait([Library.I.load(prefs), CheckIns.I.load(prefs), History.I.load(prefs), BodyStore.I.load(prefs, docs)]);
     final raw = prefs.getString(_kSettings);
     if (raw != null) {
       try {

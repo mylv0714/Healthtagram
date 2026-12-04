@@ -5,6 +5,10 @@ import '../../data/checkins.dart';
 import '../../data/cloud_sync.dart';
 import '../../data/history.dart';
 import '../../data/backend.dart';
+import '../../data/body_store.dart';
+import '../../models/body.dart';
+import '../body/body_photo.dart';
+import '../body/body_screen.dart';
 import '../../data/community.dart';
 import '../../models/social.dart';
 import '../../theme/app_theme.dart';
@@ -80,6 +84,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   desc: '가입하면 오운완·출석 인증을 올리고\n친구를 팔로우하고 크루에 들어갈 수 있어요',
                 ),
                 const Padding(padding: EdgeInsets.fromLTRB(16, 20, 16, 0), child: _BadgeRow()),
+                const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 0), child: _BodyCard()),
                 const SectionHeader('운동 잔디', padding: EdgeInsets.fromLTRB(20, 24, 20, 12)),
                 const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: _Grass()),
                 if (me != null) SectionHeader('내 게시물 ${_posts.length}', padding: const EdgeInsets.fromLTRB(20, 24, 20, 12)),
@@ -429,6 +434,71 @@ class _Grass extends StatelessWidget {
             ),
           const Text(' 많음', style: TextStyle(fontSize: 10, color: AppColors.dim)),
         ]),
+      ]),
+    );
+  }
+}
+
+/// 몸 변화 요약 카드 → 몸 변화 화면
+class _BodyCard extends StatelessWidget {
+  const _BodyCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(listenable: BodyStore.I, builder: (context, _) => _body(context));
+  }
+
+  Widget _body(BuildContext context) {
+    final b = BodyStore.I;
+    final w = b.weightSeries();
+    final latest = b.latest;
+    final photoLog = b.withPhotos.firstOrNull;
+    final photo = photoLog?.photo(BodyPose.front) ?? photoLog?.photos.firstOrNull;
+    final delta = w.length >= 2 ? w.last.$2 - w.first.$2 : null;
+    return Card2(
+      onTap: () => Navigator.push(context, BodyScreen.route()),
+      padding: const EdgeInsets.all(14),
+      child: Row(children: [
+        Container(
+          width: 52,
+          height: 64,
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), gradient: photo == null ? AppGradients.violet : null),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: photo == null ? const Icon(Icons.accessibility_new_rounded, color: Colors.white) : BodyPhotoView(photoLog!, photo, cacheWidth: 160),
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('몸 변화', style: AppText.h3),
+            const SizedBox(height: 3),
+            if (latest == null)
+              const Text('체중과 눈바디를 기록해 보세요', style: AppText.caption)
+            else
+              Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                if (w.isNotEmpty) Text('${w.last.$2.toStringAsFixed(1)}kg', style: AppText.num(17, weight: FontWeight.w900)),
+                if (delta != null) ...[
+                  const SizedBox(width: 6),
+                  Text('${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${delta.abs().toStringAsFixed(1)}',
+                      style: AppText.num(12.5, weight: FontWeight.w800, color: delta <= 0 ? AppColors.lime : AppColors.fire)),
+                ],
+                const SizedBox(width: 8),
+                Flexible(child: Text('눈바디 ${b.withPhotos.length}일', overflow: TextOverflow.ellipsis, style: AppText.caption)),
+              ]),
+          ]),
+        ),
+        if (b.today == null)
+          Pressable(
+            onTap: () => bodyEntrySheet(context),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(gradient: AppGradients.lime, borderRadius: BorderRadius.circular(100)),
+              child: const Text('오늘 기록', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.black)),
+            ),
+          )
+        else
+          const Icon(Icons.chevron_right_rounded, color: AppColors.dim),
       ]),
     );
   }

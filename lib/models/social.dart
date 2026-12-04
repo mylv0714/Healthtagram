@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'body.dart';
 import 'checkin.dart';
 import 'routine.dart';
 import 'workout.dart';
@@ -102,16 +103,6 @@ class WorkoutSummary {
       );
 }
 
-class BodyCheck {
-  final double weight;
-  final double weightDelta;
-  final double bodyFat;
-  final double bodyFatDelta;
-  final String goal;
-  final int weeks;
-  const BodyCheck(this.weight, this.weightDelta, this.bodyFat, this.bodyFatDelta, this.goal, this.weeks);
-}
-
 class Post {
   final String id;
   final UserLite user;
@@ -119,7 +110,7 @@ class Post {
   final DateTime createdAt;
   final String caption;
   final WorkoutSummary? workout;
-  final BodyCheck? body;
+  final BodyShow? body;
   final CheckIn? checkIn;
   final Map<String, int> reactions;
   final Set<String> mine;

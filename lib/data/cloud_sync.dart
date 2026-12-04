@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../coach/voice_coach.dart';
+import '../models/body.dart';
 import '../models/history.dart';
 import 'backend.dart';
+import 'body_store.dart';
 import 'history.dart';
 import 'library.dart';
 
@@ -62,6 +65,68 @@ class CloudSync extends ChangeNotifier {
     h.onPrefsChanged = markChanged;
     Library.I.onChanged = markChanged;
     settings.addListener(markChanged);
+    BodyStore.I.onSaved = (l) => _pushBody([l]);
+    BodyStore.I.onDeleted = _deleteBody;
+  }
+
+  // ───────────────────────── 눈바디 (사진은 비공개 저장소 body/{uid}/...)
+  Future<void> _pushBody(List<BodyLog> logs) async {
+    final uid = _uid;
+    if (uid == null || !_sameOwner) return;
+    for (final l in logs) {
+      try {
+        var log = l;
+        for (final ph in l.photos) {
+          if (ph.remote != null || ph.local == null || !File(ph.local!).existsSync()) continue;
+          final path = '$uid/${l.id}_${ph.pose.name}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+          await _db.storage.from('body').upload(path, File(ph.local!), fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true));
+          BodyStore.I.setRemote(l.id, ph.pose, path);
+        }
+        log = BodyStore.I.byId(l.id) ?? log;
+        await _db.from('body_logs').upsert({
+          'id': log.id,
+          'day': '${log.date.year}-${log.date.month.toString().padLeft(2, '0')}-${log.date.day.toString().padLeft(2, '0')}',
+          'data': log.toRemoteJson(),
+        });
+      } catch (e) {
+        debugPrint('body backup failed: $e');
+      }
+    }
+  }
+
+  Future<void> _deleteBody(BodyLog l) async {
+    if (_uid == null || !_sameOwner) return;
+    try {
+      await _db.from('body_logs').delete().eq('id', l.id);
+      final paths = [for (final p in l.photos) ?p.remote];
+      if (paths.isNotEmpty) await _db.storage.from('body').remove(paths);
+      BodyStore.I.deleteSynced(l.id);
+    } catch (e) {
+      debugPrint('body delete sync failed: $e');
+    }
+  }
+
+  final Map<String, Future<File?>> _downloads = {};
+
+  /// 다른 기기에서 백업한 사진: 처음 볼 때 내려받아 기기에 저장
+  Future<File?> ensureLocal(BodyLog log, BodyPhoto ph) {
+    if (ph.local != null && File(ph.local!).existsSync()) return Future.value(File(ph.local!));
+    final remote = ph.remote;
+    if (remote == null || _uid == null) return Future.value(null);
+    return _downloads.putIfAbsent(remote, () async {
+      try {
+        final bytes = await _db.storage.from('body').download(remote);
+        final f = File('${BodyStore.I.dir.path}/${log.id}_${ph.pose.name}_dl.jpg');
+        await f.writeAsBytes(bytes, flush: true);
+        BodyStore.I.setLocal(log.id, ph.pose, f.path);
+        return f;
+      } catch (e) {
+        debugPrint('body photo download failed: $e');
+        return null;
+      } finally {
+        _downloads.remove(remote);
+      }
+    });
   }
 
   // ───────────────────────── 종목·루틴·설정
@@ -173,7 +238,27 @@ class CloudSync extends ChangeNotifier {
         await _pushRecords(missing);
         up = missing.length;
       }
-      // 4) 종목·루틴·설정: 더 최근에 바꾼 쪽으로
+      // 4) 눈바디: 지운 것 정리 → 서버 기록 합치기 → 빠진 것·사진 올리기
+      for (final id in BodyStore.I.pendingDeletes.toList()) {
+        if (same) await _db.from('body_logs').delete().eq('id', id);
+        BodyStore.I.deleteSynced(id);
+      }
+      final bodyRows = await _db.from('body_logs').select('id, data').eq('user_id', uid);
+      final remoteBody = <BodyLog>[];
+      for (final r in bodyRows) {
+        try {
+          remoteBody.add(BodyLog.fromJson((r['data'] as Map).cast<String, dynamic>()));
+        } catch (_) {}
+      }
+      down += BodyStore.I.mergeRemote(remoteBody);
+      if (same) {
+        final remoteIds = {for (final r in remoteBody) r.id};
+        await _pushBody([
+          for (final l in BodyStore.I.logs)
+            if (!remoteIds.contains(l.id) || l.photos.any((p) => p.remote == null && p.local != null)) l,
+        ]);
+      }
+      // 5) 종목·루틴·설정: 더 최근에 바꾼 쪽으로
       final row = await _db.from('user_library').select().eq('user_id', uid).maybeSingle();
       if (row != null && (!same || DateTime.parse(row['changed_at'] as String).isAfter(_localChangedAt))) {
         _applyLibrary(row);

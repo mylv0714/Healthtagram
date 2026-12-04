@@ -44,6 +44,7 @@ dependencies:
   audio_service: ^0.18.19
   flutter_local_notifications: ^23.0.4
   supabase_flutter: ^2.18.3
+  camera: ^0.12.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
