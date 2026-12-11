@@ -165,6 +165,16 @@ void main() {
   });
 
   group('progression', () {
+    test('같은 무게로 하는 계획(5×5)은 지난번 최고 무게를 모든 세트에 쓴다 (지난번이 피라미드여도)', () {
+      final last = log(bench, [(40, 12, 12), (60, 10, 10), (65, 8, 8), (70, 6, 6)]);
+      final plan = [for (var i = 0; i < 5; i++) PlannedSet(30, 5)];
+      final same = applyProgress(bench, plan, last, const Progress(ProgressKind.same));
+      expect(same.map((s) => s.kg), [70, 70, 70, 70, 70]);
+      final up = applyProgress(bench, plan, last, decide(bench, [last]));
+      expect(up.map((s) => s.kg), [72.5, 72.5, 72.5, 72.5, 72.5]);
+      expect(up.map((s) => s.reps), [5, 5, 5, 5, 5]);
+    });
+
     test('all targets hit → barbell legs +5kg, chest +2.5kg', () {
       expect(decide(squat, [log(squat, [(100, 5, 5), (100, 5, 5)])]).deltaKg, 5);
       expect(decide(bench, [log(bench, [(60, 8, 8)])]).deltaKg, 2.5);

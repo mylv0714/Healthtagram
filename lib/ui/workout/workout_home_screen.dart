@@ -15,7 +15,9 @@ import '../checkin/checkin_sheet.dart';
 import '../library/exercise_library_screen.dart';
 import '../library/routine_edit_screen.dart';
 import '../record/record_screen.dart';
+import '../../data/programs.dart';
 import '../record/report_screen.dart';
+import 'programs_screen.dart';
 import '../widgets/common.dart';
 import 'workout_screen.dart';
 import 'workout_sheets.dart';
@@ -30,9 +32,13 @@ class WorkoutHomeScreen extends StatefulWidget {
 }
 
 class _WorkoutHomeScreenState extends State<WorkoutHomeScreen> {
-  /// 헬스장 루틴 중 가장 오래 안 한 것을 추천 (기록의 0번이 가장 최근)
+  /// 진행 중인 프로그램이 있으면 그 순서대로, 없으면 헬스장 루틴 중 가장 오래 안 한 것을 추천 (기록의 0번이 가장 최근)
   static String? _recommended(List<Routine> rs) {
     final recs = History.I.records;
+    if (Library.I.program case final ap?) {
+      final next = nextRoutineId(ap, recs);
+      if (next != null && rs.any((r) => r.id == next)) return next;
+    }
     String? best;
     var bestAge = -1;
     for (final r in rs) {
@@ -90,6 +96,8 @@ class _WorkoutHomeScreenState extends State<WorkoutHomeScreen> {
                   const _VoiceCoachCard(),
                   const SizedBox(height: 14),
                   const _QuickRow(),
+                  const SizedBox(height: 12),
+                  const ProgramCard(),
                   const SizedBox(height: 12),
                   const _LibraryRow(),
                 ]),

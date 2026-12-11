@@ -142,6 +142,7 @@ class CloudSync extends ChangeNotifier {
         'coach': _settings.toJson(),
         'weeklyGoal': History.I.weeklyGoal,
         'autoProgress': History.I.autoProgress,
+        'program': Library.I.program?.toJson(),
       };
 
   Future<void> _pushLibrary() async {
@@ -169,6 +170,7 @@ class CloudSync extends ChangeNotifier {
         final coach = (s['coach'] as Map?)?.cast<String, dynamic>();
         if (coach != null) _settings.loadJson(coach);
         History.I.applyPrefs(goal: s['weeklyGoal'] as int?, auto: s['autoProgress'] as bool?);
+        Library.I.applyRemoteProgram((s['program'] as Map?)?.cast<String, dynamic>());
       }
       _localChangedAt = DateTime.parse(row['changed_at'] as String).toUtc();
       _prefs?.setString(_kChanged, _localChangedAt.toIso8601String());

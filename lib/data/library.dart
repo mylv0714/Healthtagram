@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/routine.dart';
 import '../models/workout.dart';
 import 'exercises.dart';
+import 'programs.dart';
 import 'history.dart';
 
 /// 내 종목 / 내 루틴 저장소. 수정 즉시 기기에 저장된다.
@@ -15,9 +16,11 @@ class Library extends ChangeNotifier {
 
   static const _kEx = 'lib.exercises.v1';
   static const _kRt = 'lib.routines.v1';
+  static const _kProgram = 'lib.program.v1';
 
   List<Exercise> exercises = [...defaultExercises];
   List<Routine> routines = defaultRoutines();
+  ActiveProgram? program;
   SharedPreferences? _prefs;
 
   /// 서버 백업 연결 (CloudSync 가 등록)
@@ -30,6 +33,8 @@ class Library extends ChangeNotifier {
       if (ex != null) exercises = [for (final j in jsonDecode(ex) as List) Exercise.fromJson(j as Map<String, dynamic>)];
       final rt = prefs.getString(_kRt);
       if (rt != null) routines = [for (final j in jsonDecode(rt) as List) Routine.fromJson(j as Map<String, dynamic>)];
+      final pg = prefs.getString(_kProgram);
+      if (pg != null) program = ActiveProgram.fromJson(jsonDecode(pg) as Map<String, dynamic>);
     } catch (e) {
       debugPrint('library load failed, using defaults: $e');
     }
@@ -125,6 +130,44 @@ class Library extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('library apply remote failed: $e');
+    }
+    notifyListeners();
+  }
+
+  // ───────────────────────── 프로그램
+  /// 프로그램 시작: 루틴을 추가(같은 이름 루틴은 프로그램 것으로 교체)하고 주간 목표를 맞춘다.
+  /// 지워 둔 기본 종목이 필요하면 다시 넣는다.
+  void startProgram(Program p) {
+    final rs = p.routines();
+    final need = {for (final r in rs) for (final i in r.items) i.exerciseId};
+    final missing = [for (final e in defaultExercises) if (need.contains(e.id) && byId(e.id) == null) e];
+    if (missing.isNotEmpty) {
+      exercises = [...exercises, ...missing];
+      _prefs?.setString(_kEx, jsonEncode([for (final e in exercises) e.toJson()]));
+    }
+    final ids = {for (final r in rs) r.id};
+    routines = [...rs, ...routines.where((r) => !ids.contains(r.id))];
+    program = ActiveProgram(p.id, History.day(DateTime.now()));
+    _prefs?.setString(_kProgram, jsonEncode(program!.toJson()));
+    History.I.goal = p.perWeek;
+    _saveRt();
+  }
+
+  /// 프로그램 끝내기 (루틴은 남겨 둔다)
+  void stopProgram() {
+    program = null;
+    _prefs?.remove(_kProgram);
+    notifyListeners();
+    onChanged?.call();
+  }
+
+  /// 서버 백업의 프로그램 상태 반영 (변경 알림 없이 저장만)
+  void applyRemoteProgram(Map<String, dynamic>? j) {
+    program = j == null ? null : ActiveProgram.fromJson(j);
+    if (program == null) {
+      _prefs?.remove(_kProgram);
+    } else {
+      _prefs?.setString(_kProgram, jsonEncode(program!.toJson()));
     }
     notifyListeners();
   }

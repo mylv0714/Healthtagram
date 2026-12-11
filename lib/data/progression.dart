@@ -88,6 +88,15 @@ List<PlannedSet> applyProgress(Exercise ex, List<PlannedSet> plan, ExerciseLog? 
   if (last == null || last.sets.isEmpty || p.kind == ProgressKind.firstTime) return [for (final s in plan) s.copy()];
   final inc = incrementFor(ex);
   final top = last.maxKg;
+  // 모든 세트를 같은 무게로 하는 계획(5×5 등): 지난번 세트 구성과 상관없이 최고 무게 기준
+  if (ex.weighted && plan.length > 1 && plan.every((s) => s.kg == plan.first.kg) && top > 0) {
+    final kg = switch (p.kind) {
+      ProgressKind.up => _round(top + p.deltaKg, 0.5),
+      ProgressKind.deload => _roundTo(top * 0.9, inc),
+      _ => top,
+    };
+    return [for (final s in plan) PlannedSet(kg, s.reps)];
+  }
   return [
     for (var i = 0; i < plan.length; i++)
       () {
