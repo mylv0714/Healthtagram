@@ -15,7 +15,6 @@ import '../checkin/checkin_sheet.dart';
 import '../library/exercise_library_screen.dart';
 import '../library/routine_edit_screen.dart';
 import '../record/record_screen.dart';
-import '../../data/programs.dart';
 import '../record/report_screen.dart';
 import 'programs_screen.dart';
 import '../widgets/common.dart';
@@ -32,27 +31,6 @@ class WorkoutHomeScreen extends StatefulWidget {
 }
 
 class _WorkoutHomeScreenState extends State<WorkoutHomeScreen> {
-  /// 진행 중인 프로그램이 있으면 그 순서대로, 없으면 헬스장 루틴 중 가장 오래 안 한 것을 추천 (기록의 0번이 가장 최근)
-  static String? _recommended(List<Routine> rs) {
-    final recs = History.I.records;
-    if (Library.I.program case final ap?) {
-      final next = nextRoutineId(ap, recs);
-      if (next != null && rs.any((r) => r.id == next)) return next;
-    }
-    String? best;
-    var bestAge = -1;
-    for (final r in rs) {
-      if (r.home || r.items.isEmpty) continue;
-      final idx = recs.indexWhere((w) => w.routineId == r.id || w.title == r.name);
-      final age = idx < 0 ? 999 : idx;
-      if (age > bestAge) {
-        best = r.id;
-        bestAge = age;
-      }
-    }
-    return best ?? rs.firstOrNull?.id;
-  }
-
   String? _selId;
 
   @override
@@ -61,7 +39,7 @@ class _WorkoutHomeScreenState extends State<WorkoutHomeScreen> {
       listenable: Listenable.merge([Library.I, History.I]),
       builder: (context, _) {
         final rs = Library.I.routines;
-        final rec = _recommended(rs);
+        final rec = Library.I.recommendedId();
         final sel = rs.where((r) => r.id == _selId).firstOrNull ?? rs.where((r) => r.id == rec).firstOrNull;
         return ValueListenableBuilder<CoachController?>(
           valueListenable: AppStore.active,

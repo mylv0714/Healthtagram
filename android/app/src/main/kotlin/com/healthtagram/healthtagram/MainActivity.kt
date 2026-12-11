@@ -48,6 +48,16 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // 홈 화면 위젯 갱신
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "healthtagram/widget")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "update") {
+                    WeekWidget.refresh(this)
+                    result.success(true)
+                } else {
+                    result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "healthtagram/cpu_lock")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

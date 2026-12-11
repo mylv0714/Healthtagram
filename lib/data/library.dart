@@ -134,6 +134,28 @@ class Library extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 오늘의 추천 루틴: 진행 중인 프로그램이 있으면 그 순서대로,
+  /// 없으면 헬스장 루틴 중 가장 오래 안 한 것 (기록의 0번이 가장 최근)
+  String? recommendedId() {
+    final recs = History.I.records;
+    if (program case final ap?) {
+      final next = nextRoutineId(ap, recs);
+      if (next != null && routines.any((r) => r.id == next)) return next;
+    }
+    String? best;
+    var bestAge = -1;
+    for (final r in routines) {
+      if (r.home || r.items.isEmpty) continue;
+      final idx = recs.indexWhere((w) => w.routineId == r.id || w.title == r.name);
+      final age = idx < 0 ? 999 : idx;
+      if (age > bestAge) {
+        best = r.id;
+        bestAge = age;
+      }
+    }
+    return best ?? routines.firstOrNull?.id;
+  }
+
   // ───────────────────────── 프로그램
   /// 프로그램 시작: 루틴을 추가(같은 이름 루틴은 프로그램 것으로 교체)하고 주간 목표를 맞춘다.
   /// 지워 둔 기본 종목이 필요하면 다시 넣는다.
