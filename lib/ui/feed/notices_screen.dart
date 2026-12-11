@@ -31,6 +31,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
     final cm = Community.I;
     switch (n.kind) {
       case NoticeKind.follow:
+      case NoticeKind.nudge:
         if (n.actor != null) await Navigator.push(context, UserScreen.route(n.actor!));
       case NoticeKind.comment:
       case NoticeKind.reaction:
@@ -76,6 +77,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
         NoticeKind.reaction => (Icons.local_fire_department_rounded, AppColors.fire),
         NoticeKind.follow => (Icons.person_add_alt_1_rounded, AppColors.violet),
         NoticeKind.meetupJoin || NoticeKind.meetupNew => (Icons.bolt_rounded, AppColors.lime),
+        NoticeKind.nudge => (Icons.touch_app_rounded, AppColors.fire),
       };
 
   @override

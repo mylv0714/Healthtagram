@@ -699,6 +699,20 @@ class Community extends ChangeNotifier {
     }
   }
 
+  /// 크루원 콕 찌르기 (같은 크루, 오늘 출석 전, 하루 한 번은 서버가 확인)
+  Future<String?> nudge(String userId) async {
+    try {
+      await db.rpc('nudge', params: {'target': userId});
+      return null;
+    } catch (e) {
+      final m = e.toString();
+      if (m.contains('nudge_already_sent')) return '오늘은 이미 콕 찔렀어요';
+      if (m.contains('nudge_already_checked_in')) return '벌써 출석했어요 💪';
+      if (m.contains('nudge_not_crew')) return '같은 크루원만 찌를 수 있어요';
+      return Backend.errorText(e);
+    }
+  }
+
   // ───────────────────────── 알림함
   List<Notice> notices = [];
   RealtimeChannel? _noticeChannel;
@@ -757,6 +771,7 @@ class Community extends ChangeNotifier {
         NoticeKind.follow => '🙋 새 팔로워',
         NoticeKind.meetupJoin => '⚡ 번개 참여',
         NoticeKind.meetupNew => '⚡ 크루 번개',
+        NoticeKind.nudge => '👉 $who님이 콕 찔렀어요',
       };
       await Notifier.social(title, '$who${n.text}');
       if (n.kind == NoticeKind.comment || n.kind == NoticeKind.reaction) unawaited(loadFeed());

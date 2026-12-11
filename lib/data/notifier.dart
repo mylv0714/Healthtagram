@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
 
 /// 로컬 알림 (크루원 출석 알림 등) + 알림 권한 요청.
 class Notifier {
@@ -18,6 +20,7 @@ class Notifier {
 
   static Future<void> init() async {
     try {
+      tzdata.initializeTimeZones();
       await _plugin.initialize(settings: const InitializationSettings(android: AndroidInitializationSettings('ic_stat_coach')));
       _ready = true;
     } catch (e) {
@@ -39,6 +42,36 @@ class Notifier {
     importance: Importance.defaultImportance,
     icon: 'ic_stat_coach',
   );
+
+  static const _reminder = AndroidNotificationDetails(
+    'healthtagram.reminder',
+    '운동 알림',
+    channelDescription: '정한 시간에 오늘 운동을 알려줘요',
+    importance: Importance.high,
+    icon: 'ic_stat_coach',
+  );
+
+  /// [at] (기기 시간)에 운동 알림 예약. 정확한 시각 권한 없이도 되도록 '대략' 모드로 예약한다.
+  static Future<void> scheduleReminder(int id, DateTime at, String title, String body) async {
+    if (!_ready) return;
+    try {
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: tz.TZDateTime.from(at, tz.UTC),
+        notificationDetails: const NotificationDetails(android: _reminder),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    } catch (e) {
+      debugPrint('schedule failed: $e');
+    }
+  }
+
+  static Future<void> cancel(int id) async {
+    if (!_ready) return;
+    await _plugin.cancel(id: id);
+  }
 
   static int _id = 100;
 

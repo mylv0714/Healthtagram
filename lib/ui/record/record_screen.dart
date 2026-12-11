@@ -6,6 +6,7 @@ import '../../coach/korean_count.dart';
 import '../../data/app_store.dart';
 import '../../data/checkins.dart';
 import '../../data/history.dart';
+import '../../data/reminder.dart';
 import '../../models/history.dart';
 import '../../models/workout.dart';
 import '../../theme/app_theme.dart';
@@ -110,6 +111,38 @@ Future<void> _goalSheet(BuildContext context) {
                 if (d < 7) const SizedBox(width: 6),
               ],
             ]),
+            const SizedBox(height: 22),
+            // 운동 알림: 정한 시간에, 아직 운동 안 한 날만
+            ListenableBuilder(
+              listenable: Reminder.I,
+              builder: (ctx, _) {
+                final r = Reminder.I;
+                return Card2(
+                  color: AppColors.surface2,
+                  padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+                  radius: 18,
+                  child: Row(children: [
+                    const Icon(Icons.alarm_rounded, color: AppColors.lime),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('운동 알림', style: AppText.h3),
+                        Text(r.on ? '매일 · 운동한 날은 안 울려요' : '정한 시간에 오늘 운동을 알려 줘요', style: AppText.caption),
+                      ]),
+                    ),
+                    if (r.on)
+                      TextButton(
+                        onPressed: () async {
+                          final t = await showTimePicker(context: ctx, initialTime: TimeOfDay(hour: r.hour, minute: r.minute));
+                          if (t != null) await r.set(hour: t.hour, minute: t.minute);
+                        },
+                        child: Text(r.timeLabel, style: AppText.num(14, weight: FontWeight.w800, color: AppColors.lime)),
+                      ),
+                    Switch(value: r.on, activeThumbColor: AppColors.lime, onChanged: (v) => r.set(on: v)),
+                  ]),
+                );
+              },
+            ),
           ]),
         ),
       ),

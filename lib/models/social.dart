@@ -313,7 +313,7 @@ class Meetup {
   }
 }
 
-enum NoticeKind { comment, reaction, follow, meetupJoin, meetupNew }
+enum NoticeKind { comment, reaction, follow, meetupJoin, meetupNew, nudge }
 
 /// 알림함 한 줄
 class Notice {
@@ -342,6 +342,7 @@ class Notice {
     'follow': NoticeKind.follow,
     'meetup_join': NoticeKind.meetupJoin,
     'meetup_new': NoticeKind.meetupNew,
+    'nudge': NoticeKind.nudge,
   };
 
   factory Notice.fromRow(Map<String, dynamic> r) {
@@ -370,5 +371,6 @@ class Notice {
         NoticeKind.follow => '님이 나를 팔로우해요',
         NoticeKind.meetupJoin => '님이 번개에 참여했어요 · $body',
         NoticeKind.meetupNew => '님이 크루 번개를 열었어요 · $body',
+        NoticeKind.nudge => '님이 콕 찔렀어요 · $body',
       };
 }

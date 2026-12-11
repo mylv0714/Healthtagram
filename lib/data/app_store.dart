@@ -18,6 +18,7 @@ import 'cloud_sync.dart';
 import 'community.dart';
 import 'history.dart';
 import 'home_widget.dart';
+import 'reminder.dart';
 import 'library.dart';
 import 'notifier.dart';
 
@@ -53,6 +54,7 @@ class AppStore {
     // 운동 기록·종목·설정 서버 백업 연결
     CloudSync.I.attach(prefs, settings);
     HomeWidget.attach(prefs);
+    Reminder.I.attach(prefs);
     // 서버 연결 (로그인돼 있으면 피드·크루·출석 동기화는 화면이 뜬 뒤 진행)
     await Backend.I.init();
     if (Backend.I.signedIn) {

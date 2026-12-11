@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 
 import 'coach/coach_media.dart';
@@ -34,6 +35,10 @@ class HealthtagramApp extends StatelessWidget {
       title: 'Healthtagram',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark(),
+      // 시간 선택·날짜 등 기본 위젯 문구를 한국어로
+      locale: const Locale('ko', 'KR'),
+      supportedLocales: const [Locale('ko', 'KR')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: const Shell(),
     );
   }

@@ -255,6 +255,45 @@ class _CrewDetailScreenState extends State<CrewDetailScreen> {
                               children: [for (final r in today) _TodayTile(r, me: r.user.id == Community.I.uid)],
                             ),
                     ),
+                    // 아직 출석 전인 크루원: 콕 찌르기
+                    if (_ranks.any((r) => r.todayAt == null && r.user.id != Community.I.uid)) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                        child: Text('아직 출석 전 · 콕 찔러서 불러 보세요', style: AppText.caption.copyWith(fontSize: 12.5)),
+                      ),
+                      SizedBox(
+                        height: 46,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          children: [
+                            for (final r in _ranks.where((r) => r.todayAt == null && r.user.id != Community.I.uid))
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: Pressable(
+                                  onTap: () async {
+                                    final err = await Community.I.nudge(r.user.id!);
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err ?? '${r.user.name}님을 콕 찔렀어요 👉')));
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.fromLTRB(5, 5, 12, 5),
+                                    decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(100)),
+                                    child: Row(children: [
+                                      GradientAvatar(r.user, size: 32),
+                                      const SizedBox(width: 8),
+                                      Text(r.user.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                                      const SizedBox(width: 6),
+                                      const Text('👉 콕', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.fire)),
+                                    ]),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SectionHeader('이번 주 출석 랭킹'),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
