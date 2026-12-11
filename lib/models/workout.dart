@@ -88,9 +88,19 @@ class SetEntry {
   double get volume => done ? kg * doneReps : 0;
 }
 
+/// 마지막 세트 후 '몇 개 더 할 수 있었나' (여유 횟수, RIR)
+enum Reserve { limit, some, plenty }
+
+extension ReserveX on Reserve {
+  String get label => const {Reserve.limit: '한계', Reserve.some: '1~2개', Reserve.plenty: '3개 이상'}[this]!;
+}
+
 class ExerciseEntry {
   final Exercise exercise;
   final List<SetEntry> sets;
+
+  /// 이 종목 마지막 세트의 여유 (답하지 않았으면 null)
+  Reserve? reserve;
   ExerciseEntry(this.exercise, this.sets);
 
   int get doneSets => sets.where((s) => s.done).length;

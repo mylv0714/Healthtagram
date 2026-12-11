@@ -187,6 +187,31 @@ void main() {
     expect(c.phase, CoachPhase.working);
   });
 
+  test('종목의 마지막 세트 뒤에만 여유 횟수를 묻고, 답을 기록한다', () {
+    final a = Exercise('a', '스쿼트', BodyPart.legs, '바벨', restSeconds: 60);
+    final b = Exercise('b', '레그프레스', BodyPart.legs, '머신', restSeconds: 60);
+    final session = WorkoutSession(title: 't', exercises: [
+      ExerciseEntry(a, [SetEntry(kg: 100, targetReps: 1), SetEntry(kg: 100, targetReps: 1)]),
+      ExerciseEntry(b, [SetEntry(kg: 150, targetReps: 1)]),
+    ]);
+    settings.mode = CountMode.manual;
+    final c = CoachController(session: session, settings: settings, speaker: speaker, clock: clock, autoTick: false);
+    c.startSet();
+    run(c, 3.0);
+    c.tapRep(); // 1세트 완료(목표 1회) → 휴식, 아직 묻지 않음
+    expect(c.phase, CoachPhase.resting);
+    expect(c.askReserve, isNull);
+    expect(speaker.said.where((t) => t.contains('여유')), isEmpty);
+    c.skipRest();
+    c.tapRep(); // 2세트(종목 마지막) 완료 → 묻기
+    expect(c.phase, CoachPhase.resting);
+    expect(c.askReserve, 0);
+    expect(speaker.said.last, contains('여유'));
+    c.setReserve(Reserve.plenty);
+    expect(session.exercises.first.reserve, Reserve.plenty);
+    expect(c.askReserve, isNull);
+  });
+
   test('routine presets build sessions', () {
     final byId = {for (final e in defaultExercises) e.id: e};
     for (final r in defaultRoutines()) {

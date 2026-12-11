@@ -119,6 +119,7 @@ class History extends ChangeNotifier {
             weighted: e.exercise.weighted,
             sets: [for (final x in e.sets.where((x) => x.done && x.doneReps > 0)) SetLog(e.exercise.weighted ? x.kg : 0, x.doneReps, x.targetReps)],
             skipped: e.sets.where((x) => !x.done || x.doneReps == 0).length,
+            reserve: e.reserve,
           ),
     ];
     if (logs.isEmpty) return null;
@@ -197,6 +198,25 @@ class History extends ChangeNotifier {
       }
     }
     return hits;
+  }
+
+  /// 운동이 끝난 뒤(요약 화면) 여유 답을 기록에 반영
+  void setReserve(String recordId, String exerciseId, Reserve? r) {
+    final rec = byId(recordId);
+    if (rec == null) return;
+    final updated = WorkoutRecord(
+      id: rec.id,
+      title: rec.title,
+      routineId: rec.routineId,
+      start: rec.start,
+      end: rec.end,
+      exercises: [for (final e in rec.exercises) e.exerciseId == exerciseId ? e.withReserve(r) : e],
+      prs: rec.prs,
+    );
+    records = [for (final x in records) x.id == recordId ? updated : x];
+    _persist();
+    onSaved?.call(updated);
+    notifyListeners();
   }
 
   // ───────────────────────── 종목별

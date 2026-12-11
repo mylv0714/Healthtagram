@@ -135,6 +135,9 @@ class CoachController extends ChangeNotifier {
   /// 방금 끝난 세트 정보 (휴식 화면 표시용)
   String? lastSetLabel;
 
+  /// 종목의 마지막 세트를 끝내고 쉬는 중이면 그 종목 번호 (휴식 화면에서 여유 횟수를 묻는다)
+  int? askReserve;
+
   bool _started = false;
   double _phaseStart = 0;
   double _phaseEnd = 0;
@@ -256,6 +259,16 @@ class CoachController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 여유 횟수 답 (휴식 화면 버튼)
+  void setReserve(Reserve r) {
+    final i = askReserve;
+    if (i == null) return;
+    session.exercises[i].reserve = r;
+    askReserve = null;
+    _haptic(HapticKind.light);
+    notifyListeners();
+  }
+
   /// 특정 세트로 이동 (운동 목록에서 선택)
   void jumpTo(int e, int s) {
     exIndex = e;
@@ -326,6 +339,7 @@ class CoachController extends ChangeNotifier {
 
   void _beginWorking({required bool announce, double? at}) {
     phase = CoachPhase.working;
+    askReserve = null;
     paused = false;
     reps = 0;
     set.doneReps = 0;
@@ -402,6 +416,9 @@ class CoachController extends ChangeNotifier {
       return;
     }
     final rest = exercise.exercise.restSeconds;
+    // 종목의 마지막 세트였다면 여유를 묻는다 (다음 무게 판단에 쓰임)
+    final lastOfExercise = next.$1 != exIndex;
+    askReserve = lastOfExercise && reps > 0 ? exIndex : null;
     exIndex = next.$1;
     setIndex = next.$2;
     reps = 0;
@@ -410,7 +427,7 @@ class CoachController extends ChangeNotifier {
     _restEnd = clock.seconds + rest;
     restRemaining = rest.toDouble();
     _restCuesSpoken.clear();
-    _say('$lastWord휴식 ${_restText(rest)}');
+    _say('$lastWord휴식 ${_restText(rest)}${askReserve != null ? '. 여유 몇 개였어요?' : ''}');
     notifyListeners();
   }
 

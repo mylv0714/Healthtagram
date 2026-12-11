@@ -13,6 +13,7 @@ import '../../models/social.dart';
 import '../../models/workout.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/common.dart';
+import 'reserve_picker.dart';
 import '../widgets/post_art.dart';
 
 class SummaryScreen extends StatefulWidget {
@@ -140,6 +141,10 @@ class _SummaryScreenState extends State<SummaryScreen> with SingleTickerProvider
               if (_record case final rec? when rec.prs.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 _PrCard(rec.prs),
+              ],
+              if (_record case final rec? when History.I.autoProgress) ...[
+                const SizedBox(height: 10),
+                _ReserveCard(rec, onChanged: () => setState(() => _record = History.I.byId(rec.id))),
               ],
               const SizedBox(height: 24),
               Row(children: [
@@ -294,6 +299,38 @@ class _PrCard extends StatelessWidget {
                   style: AppText.num(12, weight: FontWeight.w600, color: AppColors.sub)),
             ]),
           ),
+      ]),
+    );
+  }
+}
+
+/// 종목별 마지막 세트 여유 → 다음 무게 판단. 운동 중 답한 값은 미리 골라져 있다.
+class _ReserveCard extends StatelessWidget {
+  final WorkoutRecord rec;
+  final VoidCallback onChanged;
+  const _ReserveCard(this.rec, {required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(20)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('마지막 세트, 몇 개 더 할 수 있었어요?', style: AppText.h3),
+        const SizedBox(height: 2),
+        const Text('다음 무게를 정할 때 반영돼요', style: AppText.caption),
+        for (final e in rec.exercises) ...[
+          const SizedBox(height: 12),
+          Text(e.name, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.sub)),
+          const SizedBox(height: 6),
+          ReservePicker(
+            value: e.reserve,
+            onPick: (r) {
+              History.I.setReserve(rec.id, e.exerciseId, r);
+              onChanged();
+            },
+          ),
+        ],
       ]),
     );
   }

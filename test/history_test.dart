@@ -27,13 +27,14 @@ WorkoutSession session(DateTime at, Exercise ex, List<(double, int, int)> sets) 
   return s;
 }
 
-ExerciseLog log(Exercise ex, List<(double, int, int)> sets, {int skipped = 0}) => ExerciseLog(
+ExerciseLog log(Exercise ex, List<(double, int, int)> sets, {int skipped = 0, Reserve? reserve}) => ExerciseLog(
       exerciseId: ex.id,
       name: ex.name,
       part: ex.part,
       weighted: ex.weighted,
       sets: [for (final (kg, r, t) in sets) SetLog(kg, r, t)],
       skipped: skipped,
+      reserve: reserve,
     );
 
 void main() {
@@ -125,6 +126,41 @@ void main() {
       expect(History.I.mergeRemote(remote), 0); // 지운 기록은 다시 받지 않음
       History.I.deleteSynced('wremote1');
       expect(History.I.pendingDeletes, isEmpty);
+    });
+  });
+
+  group('reserve (여유 횟수)', () {
+    test('목표를 채웠어도 한계였다면 같은 무게로 한 번 더', () {
+      final p = decide(bench, [log(bench, [(60, 8, 8)], reserve: Reserve.limit)]);
+      expect(p.kind, ProgressKind.same);
+      expect(p.reason, contains('한계'));
+    });
+
+    test('3개 이상 여유 → 두 단계 올림, 1~2개·미응답 → 한 단계', () {
+      expect(decide(squat, [log(squat, [(100, 5, 5)], reserve: Reserve.plenty)]).deltaKg, 10);
+      expect(decide(squat, [log(squat, [(100, 5, 5)], reserve: Reserve.some)]).deltaKg, 5);
+      expect(decide(squat, [log(squat, [(100, 5, 5)])]).deltaKg, 5);
+    });
+
+    test('목표를 못 채웠으면 여유 답과 관계없이 기존 규칙', () {
+      expect(decide(bench, [log(bench, [(60, 6, 8)], reserve: Reserve.plenty)]).kind, ProgressKind.same);
+    });
+
+    test('맨몸: 여유 많으면 +2회, 한계면 그대로', () {
+      expect(decide(pushup, [log(pushup, [(0, 15, 15)], reserve: Reserve.plenty)]).deltaReps, 2);
+      expect(decide(pushup, [log(pushup, [(0, 15, 15)], reserve: Reserve.limit)]).kind, ProgressKind.same);
+    });
+
+    test('세션의 답이 기록에 저장되고, 운동 후 답해도 기록이 바뀐다', () async {
+      final s = session(DateTime(2026, 12, 2, 7), bench, [(60, 8, 8)]);
+      s.exercises.first.reserve = Reserve.some;
+      final rec = History.I.save(s)!;
+      expect(rec.exercises.first.reserve, Reserve.some);
+      expect(WorkoutRecord.fromJson(rec.toJson()).exercises.first.reserve, Reserve.some);
+
+      History.I.setReserve(rec.id, 'bench', Reserve.limit);
+      expect(History.I.byId(rec.id)!.exercises.first.reserve, Reserve.limit);
+      expect(decide(bench, History.I.logsFor('bench')).kind, ProgressKind.same);
     });
   });
 

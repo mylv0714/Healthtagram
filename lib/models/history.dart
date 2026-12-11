@@ -27,6 +27,9 @@ class ExerciseLog {
   /// 계획했지만 하지 못한 세트 수 (진행 판단용)
   final int skipped;
 
+  /// 마지막 세트 여유 (진행 판단용, 답하지 않았으면 null)
+  final Reserve? reserve;
+
   const ExerciseLog({
     required this.exerciseId,
     required this.name,
@@ -34,7 +37,11 @@ class ExerciseLog {
     required this.weighted,
     required this.sets,
     this.skipped = 0,
+    this.reserve,
   });
+
+  ExerciseLog withReserve(Reserve? r) =>
+      ExerciseLog(exerciseId: exerciseId, name: name, part: part, weighted: weighted, sets: sets, skipped: skipped, reserve: r);
 
   double get volume => sets.fold(0.0, (a, s) => a + s.volume);
   double get maxKg => sets.fold(0.0, (a, s) => s.kg > a ? s.kg : a);
@@ -59,6 +66,7 @@ class ExerciseLog {
         'w': weighted,
         'sets': [for (final s in sets) s.toJson()],
         if (skipped > 0) 'skip': skipped,
+        if (reserve != null) 'rir': reserve!.name,
       };
 
   factory ExerciseLog.fromJson(Map<String, dynamic> j) => ExerciseLog(
@@ -68,6 +76,7 @@ class ExerciseLog {
         weighted: j['w'] as bool? ?? true,
         sets: [for (final s in j['sets'] as List) SetLog.fromJson(s as List)],
         skipped: j['skip'] as int? ?? 0,
+        reserve: Reserve.values.asNameMap()[j['rir']],
       );
 }
 

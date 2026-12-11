@@ -7,13 +7,17 @@ import '../models/workout.dart';
 /// - 지난번에 모든 세트 목표 횟수를 채움 → 무게 +증가분 (맨몸 종목은 +1회)
 /// - 목표의 80% 이상 → 같은 무게로 한 번 더
 /// - 두 번 연속 80% 미만 → 10% 디로드
+/// - 목표를 채웠을 때 마지막 세트 여유: 한계 → 같은 무게, 3개 이상 → 두 단계 (답이 없으면 한 단계)
 enum ProgressKind { firstTime, up, same, deload, moreReps }
 
 class Progress {
   final ProgressKind kind;
   final double deltaKg;
   final int deltaReps;
-  const Progress(this.kind, {this.deltaKg = 0, this.deltaReps = 0});
+
+  /// 기본 이유 대신 보여줄 문구 (여유 답에 따른 판단)
+  final String? why;
+  const Progress(this.kind, {this.deltaKg = 0, this.deltaReps = 0, this.why});
 
   static const first = Progress(ProgressKind.firstTime);
 
@@ -27,7 +31,7 @@ class Progress {
         ProgressKind.firstTime => '첫 기록',
       };
 
-  String get reason => switch (kind) {
+  String get reason => why ?? switch (kind) {
         ProgressKind.up => '지난번 목표 횟수를 모두 채웠어요',
         ProgressKind.deload => '두 번 연속 목표에 못 미쳐 무게를 낮췄어요',
         ProgressKind.moreReps => '지난번 목표를 채워 1회 늘렸어요',
@@ -63,9 +67,15 @@ double _completion(ExerciseLog l) {
 Progress decide(Exercise ex, List<ExerciseLog> recent) {
   if (recent.isEmpty) return Progress.first;
   final last = recent.first;
-  if (!ex.weighted || last.maxKg <= 0) {
-    return last.allHit ? const Progress(ProgressKind.moreReps, deltaReps: 1) : const Progress(ProgressKind.same);
+  if (last.allHit && last.reserve == Reserve.limit) {
+    return const Progress(ProgressKind.same, why: '목표는 채웠지만 한계였다고 해서 같은 무게로 한 번 더');
   }
+  final plenty = last.allHit && last.reserve == Reserve.plenty;
+  if (!ex.weighted || last.maxKg <= 0) {
+    if (!last.allHit) return const Progress(ProgressKind.same);
+    return plenty ? const Progress(ProgressKind.moreReps, deltaReps: 2, why: '3개 이상 여유가 있어 2회 늘렸어요') : const Progress(ProgressKind.moreReps, deltaReps: 1);
+  }
+  if (plenty) return Progress(ProgressKind.up, deltaKg: incrementFor(ex) * 2, why: '목표를 채우고 3개 이상 여유가 있어 두 단계 올렸어요');
   if (last.allHit) return Progress(ProgressKind.up, deltaKg: incrementFor(ex));
   if (_completion(last) >= 0.8) return const Progress(ProgressKind.same);
   if (recent.length > 1 && _completion(recent[1]) < 0.8) return const Progress(ProgressKind.deload);

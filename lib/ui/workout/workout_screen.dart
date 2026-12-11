@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../widgets/common.dart';
 import 'coach_ring.dart';
 import 'summary_screen.dart';
+import 'reserve_picker.dart';
 import 'workout_sheets.dart';
 
 /// 보이스 코치 풀스크린 운동 화면
@@ -322,14 +323,17 @@ class _WorkoutScreenState extends State<WorkoutScreen> with SingleTickerProvider
           const SizedBox(height: 10),
           Text('다음', style: AppText.caption.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 2),
+          // 종목 이름이 길어도 한 줄로 (줄어들어 맞춤), 세트 정보는 다음 줄
           SizedBox(
             width: size * 0.6,
-            child: Text(
-              '${c.exercise.exercise.name} ${c.setIndex + 1}세트\n${c.exercise.exercise.weighted && c.set.kg > 0 ? '${kgText(c.set.kg)}kg × ' : ''}${c.target}회',
-              textAlign: TextAlign.center,
-              maxLines: 3,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, height: 1.35),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(c.exercise.exercise.name, maxLines: 1, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
             ),
+          ),
+          Text(
+            '${c.setIndex + 1}세트 · ${c.exercise.exercise.weighted && c.set.kg > 0 ? '${kgText(c.set.kg)}kg × ' : ''}${c.target}회',
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, height: 1.35),
           ),
         ]);
       case CoachPhase.finished:
@@ -344,6 +348,13 @@ class _WorkoutScreenState extends State<WorkoutScreen> with SingleTickerProvider
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
       child: Column(children: [
+        if (resting && c.askReserve != null) ...[
+          Text('${c.session.exercises[c.askReserve!].exercise.name} 마지막 세트, 몇 개 더 할 수 있었어요?',
+              textAlign: TextAlign.center, style: AppText.caption.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.text)),
+          const SizedBox(height: 8),
+          ReservePicker(onPick: c.setReserve),
+          const SizedBox(height: 14),
+        ],
         if (!ready)
           Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
             if (resting) ...[
