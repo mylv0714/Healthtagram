@@ -71,6 +71,7 @@ class AppStore {
       session: session,
       settings: settings,
       speaker: speaker,
+      bests: (id) => (kg: History.I.bestKg(id), e1rm: History.I.bestE1rm(id), reps: History.I.logsFor(id).fold(0, (a, l) => l.maxReps > a ? l.maxReps : a)),
       onHaptic: (k) => switch (k) {
         HapticKind.light => HapticFeedback.selectionClick(),
         HapticKind.medium => HapticFeedback.mediumImpact(),

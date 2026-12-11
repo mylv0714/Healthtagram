@@ -44,6 +44,8 @@ phrases += [f'휴식 {rest_text(s)}' for s in range(15, 301, 15)]
 phrases += ['30초', '10초', '운동 끝', '휴식 끝', '일시정지', '계속', '휴식 30초 추가', '휴식 10초 감소']
 phrases += [f'목표 {n}' for n in range(1, 61)]
 phrases += [f'{n}세트' for n in range(1, 11)]
+# 뒤에만 추가한다 (기존 클립 번호 유지)
+phrases += ['신기록', '여유 몇 개였어요']
 assert len(phrases) == len(set(phrases))
 
 # 팩별 목소리/전달 스타일
@@ -61,6 +63,8 @@ NO_BANG = re.compile(r'^(휴식|목표|일시정지|계속|운동 끝)')
 
 
 def styled(text, bang):
+    if text.endswith('요') and text.startswith('여유'):
+        return text + '?'
     if not bang or NO_BANG.match(text):
         return text + '.'
     return text + '!'

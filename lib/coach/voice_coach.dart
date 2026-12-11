@@ -92,6 +92,9 @@ class StopwatchClock implements CoachClock {
   void stop() => _sw.stop();
 }
 
+/// 종목의 지난 최고 기록 (무게, 추정 1RM, 맨몸 최다 반복). 기록이 없으면 모두 0
+typedef Bests = ({double kg, double e1rm, int reps}) Function(String exerciseId);
+
 /// 보이스 코치 상태 머신.
 ///
 /// ready → countdown(3,2,1) → working(템포/수동) → resting → working … → finished
@@ -104,12 +107,16 @@ class CoachController extends ChangeNotifier {
   final CoachClock clock;
   final void Function(HapticKind kind)? onHaptic;
 
+  /// 신기록 회차를 알려 주기 위한 지난 최고 기록 (없으면 알리지 않음)
+  final Bests? bests;
+
   CoachController({
     required this.session,
     required this.settings,
     required this.speaker,
     CoachClock? clock,
     this.onHaptic,
+    this.bests,
     bool autoTick = true,
   }) : clock = clock ?? StopwatchClock() {
     this.clock.start();
@@ -143,6 +150,9 @@ class CoachController extends ChangeNotifier {
   double _phaseEnd = 0;
   double _restEnd = 0;
   final Set<int> _restCuesSpoken = {};
+
+  /// 이번 운동에서 신기록을 이미 알린 종목 (종목당 한 번)
+  final Set<String> _prSpoken = {};
 
   // ───────────────────────── getters
   ExerciseEntry get exercise => session.exercises[exIndex];
@@ -386,21 +396,42 @@ class CoachController extends ChangeNotifier {
     }
   }
 
+  /// 이번 회차로 지난 최고 기록을 넘었나 (무게 또는 추정 1RM, 맨몸은 반복 수). 종목당 처음 한 번만 true
+  bool _prRep() {
+    final b = bests?.call(exercise.exercise.id);
+    final id = exercise.exercise.id;
+    if (b == null || _prSpoken.contains(id)) return false;
+    final weighted = exercise.exercise.weighted && set.kg > 0;
+    final bool hit;
+    if (weighted) {
+      if (b.kg <= 0) return false; // 처음 하는 종목
+      final e1 = reps == 1 ? set.kg : set.kg * (1 + reps / 30);
+      hit = set.kg > b.kg || e1 > b.e1rm + 0.01;
+    } else {
+      if (b.reps <= 0) return false;
+      hit = reps > b.reps;
+    }
+    if (hit) _prSpoken.add(id);
+    return hit;
+  }
+
   void _onRep() {
     reps++;
     set.doneReps = reps;
+    final pr = _prRep();
     final remaining = target - reps;
     if (remaining <= 0) {
-      _completeSet();
+      _completeSet(pr: pr);
       return;
     }
-    _haptic(HapticKind.medium);
-    // 세트 중에는 숫자만 부른다
-    _say(nativeCount(settings.countDown ? remaining : reps));
+    _haptic(pr ? HapticKind.heavy : HapticKind.medium);
+    // 세트 중에는 숫자만 부른다 (지난 최고를 넘는 회차에만 한마디)
+    final n = nativeCount(settings.countDown ? remaining : reps);
+    _say(pr ? '$n, 신기록!' : n);
     notifyListeners();
   }
 
-  void _completeSet() {
+  void _completeSet({bool pr = false}) {
     final finishedSetNo = setIndex + 1;
     set.done = true;
     set.doneReps = reps;
@@ -408,7 +439,7 @@ class CoachController extends ChangeNotifier {
     lastSetLabel = '${exercise.exercise.name} $finishedSetNo세트 · $reps회';
 
     // 마지막 숫자를 부른 뒤 바로 휴식 안내 (거꾸로 세기면 마지막은 생략)
-    final lastWord = reps > 0 && !settings.countDown ? '${nativeCount(reps)}. ' : '';
+    final lastWord = pr ? '${nativeCount(reps)}, 신기록! ' : (reps > 0 && !settings.countDown ? '${nativeCount(reps)}. ' : '');
     final next = _nextPos;
     if (next == null) {
       finishWorkout();

@@ -1,6 +1,10 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:healthtagram/coach/korean_count.dart';
 import 'package:healthtagram/coach/voice_coach.dart';
+import 'package:healthtagram/coach/voice_speaker.dart';
 import 'package:healthtagram/data/exercises.dart';
 import 'package:healthtagram/models/workout.dart';
 
@@ -210,6 +214,63 @@ void main() {
     c.setReserve(Reserve.plenty);
     expect(session.exercises.first.reserve, Reserve.plenty);
     expect(c.askReserve, isNull);
+  });
+
+  test('지난 최고 기록을 넘는 회차에만 "숫자, 신기록!" (종목당 한 번)', () {
+    settings.mode = CountMode.manual;
+    final ex = Exercise('b', '벤치', BodyPart.chest, '바벨', restSeconds: 60);
+    final session = WorkoutSession(title: 't', exercises: [
+      ExerciseEntry(ex, [SetEntry(kg: 60, targetReps: 10), SetEntry(kg: 60, targetReps: 10)]),
+    ]);
+    // 지난 최고: 60kg × 8회 (추정 1RM 76)
+    final c = CoachController(
+      session: session,
+      settings: settings,
+      speaker: speaker,
+      clock: clock,
+      autoTick: false,
+      bests: (_) => (kg: 60.0, e1rm: 60 * (1 + 8 / 30), reps: 8),
+    );
+    c.startSet();
+    run(c, 3.0);
+    for (var i = 0; i < 10; i++) {
+      c.tapRep();
+    }
+    expect(speaker.said, contains('여덟'));
+    expect(speaker.said, contains('아홉, 신기록!'));
+    expect(speaker.said.where((t) => t.contains('신기록')).length, 1);
+    c.skipRest();
+    for (var i = 0; i < 10; i++) {
+      c.tapRep();
+    }
+    expect(speaker.said.where((t) => t.contains('신기록')).length, 1); // 두 번째 세트에서는 다시 말하지 않음
+  });
+
+  test('처음 하는 종목이면 신기록을 말하지 않는다', () {
+    settings.mode = CountMode.manual;
+    final ex = Exercise('n', '새 종목', BodyPart.chest, '바벨', restSeconds: 60);
+    final session = WorkoutSession(title: 't', exercises: [ExerciseEntry(ex, [SetEntry(kg: 60, targetReps: 3)])]);
+    final c = CoachController(
+      session: session,
+      settings: settings,
+      speaker: speaker,
+      clock: clock,
+      autoTick: false,
+      bests: (_) => (kg: 0.0, e1rm: 0.0, reps: 0),
+    );
+    c.startSet();
+    run(c, 3.0);
+    for (var i = 0; i < 3; i++) {
+      c.tapRep();
+    }
+    expect(speaker.said.where((t) => t.contains('신기록')), isEmpty);
+  });
+
+  test('새 안내 문장은 모두 녹음된 클립으로 재생된다 (기기 음성으로 바뀌지 않음)', () {
+    final phrases = ((jsonDecode(File('assets/voice/manifest.json').readAsStringSync()) as Map)['phrases'] as List).cast<String>().toSet();
+    for (final text in ['아홉, 신기록!', '여덟. 휴식 2분. 여유 몇 개였어요?', '다섯, 신기록! 휴식 1분 30초. 여유 몇 개였어요?']) {
+      expect(VoiceSpeaker.segments(text).every(phrases.contains), isTrue, reason: text);
+    }
   });
 
   test('routine presets build sessions', () {
