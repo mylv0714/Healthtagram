@@ -8,6 +8,7 @@ import '../../models/checkin.dart';
 import '../../models/social.dart';
 import '../../models/workout.dart';
 import '../../theme/app_theme.dart';
+import '../record/report_art.dart';
 import 'common.dart';
 
 /// 운동 기록으로 자동 생성되는 "오운완 카드"
@@ -249,6 +250,7 @@ class PostMedia extends StatelessWidget {
     if (post.workout != null) return WorkoutCardArt(post.workout!, compact: compact);
     if (post.body != null) return BodyShowArt(post.body!, compact: compact);
     if (post.checkIn != null) return CheckInArt(post.checkIn!, compact: compact);
+    if (post.report != null) return WeekReportArt(post.report!, compact: compact);
     return Container(color: AppColors.surface2);
   }
 }

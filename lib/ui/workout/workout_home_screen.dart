@@ -15,6 +15,7 @@ import '../checkin/checkin_sheet.dart';
 import '../library/exercise_library_screen.dart';
 import '../library/routine_edit_screen.dart';
 import '../record/record_screen.dart';
+import '../record/report_screen.dart';
 import '../widgets/common.dart';
 import 'workout_screen.dart';
 import 'workout_sheets.dart';
@@ -78,6 +79,7 @@ class _WorkoutHomeScreenState extends State<WorkoutHomeScreen> {
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 sliver: SliverList.list(children: [
+                  if (active == null) const _ReportBanner(),
                   if (active != null)
                     _ActiveCard(active)
                   else if (sel != null) ...[
@@ -102,6 +104,55 @@ class _WorkoutHomeScreenState extends State<WorkoutHomeScreen> {
                 ]),
               ),
             ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ─────────────────────────────────────────── 지난주 리포트 도착 배너 (보면 사라짐)
+class _ReportBanner extends StatefulWidget {
+  const _ReportBanner();
+  @override
+  State<_ReportBanner> createState() => _ReportBannerState();
+}
+
+class _ReportBannerState extends State<_ReportBanner> {
+  late Future<bool> _show = ReportNotice.unseen();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<bool>(
+      future: _show,
+      builder: (context, snap) {
+        if (snap.data != true) return const SizedBox.shrink();
+        final r = reportFor(ReportNotice.lastWeek);
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Card2(
+            onTap: () async {
+              await Navigator.push(context, ReportScreen.route(ReportNotice.lastWeek));
+              setState(() => _show = ReportNotice.unseen());
+            },
+            padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+            child: Row(children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(gradient: AppGradients.ocean, borderRadius: BorderRadius.circular(14)),
+                child: const Icon(Icons.insights_rounded, color: Colors.black),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${r.title} 리포트가 나왔어요', style: AppText.h3),
+                  const SizedBox(height: 2),
+                  Text(r.coachLine, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption),
+                ]),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: AppColors.sub),
+            ]),
           ),
         );
       },

@@ -9,6 +9,7 @@ import '../../data/history.dart';
 import '../../models/history.dart';
 import '../../models/workout.dart';
 import '../../theme/app_theme.dart';
+import 'report_screen.dart';
 import '../widgets/common.dart';
 
 /// 기록 탭: 이번 주 목표 / 달력 / 주간 볼륨 / 부위 비중 / 최고 기록 / 운동 목록 — 모두 실제 기록
@@ -37,6 +38,21 @@ class RecordScreen extends StatelessWidget {
             ),
             SliverList.list(children: [
               const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: _WeekHero()),
+              if (!empty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Card2(
+                    onTap: () => Navigator.push(context, ReportScreen.route(History.weekStart(DateTime.now()))),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                    child: const Row(children: [
+                      Icon(Icons.insights_rounded, color: AppColors.sky),
+                      SizedBox(width: 12),
+                      Expanded(child: Text('주간 리포트', style: AppText.h3)),
+                      Text('지난 주도 볼 수 있어요', style: AppText.caption),
+                      Icon(Icons.chevron_right_rounded, color: AppColors.sub),
+                    ]),
+                  ),
+                ),
               if (empty) const Padding(padding: EdgeInsets.fromLTRB(16, 14, 16, 0), child: _EmptyCard()),
               const SectionHeader('운동 달력'),
               const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: _MonthCalendar()),

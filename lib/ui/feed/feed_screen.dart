@@ -428,6 +428,7 @@ class _Caption extends StatelessWidget {
     }
     final tags = switch (p.type) {
       PostType.body => ['#바프준비', '#눈바디'],
+      PostType.report => ['#주간리포트', if (p.report?.goalMet ?? false) '#목표달성'],
       PostType.checkin => ['#출석체크', '#헬스장출석', if (p.checkIn != null && p.checkIn!.streak >= 7) '#${p.checkIn!.streak}일연속'],
       _ => ['#오운완', if (p.workout != null && p.workout!.parts.isNotEmpty) '#${p.workout!.parts.first.label}운동'],
     };

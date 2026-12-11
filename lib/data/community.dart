@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/body.dart';
 import '../models/checkin.dart';
+import '../models/report.dart';
 import '../models/social.dart';
 import 'backend.dart';
 import 'notifier.dart';
@@ -110,6 +111,7 @@ class Community extends ChangeNotifier {
       workout: type == PostType.workout && payload.isNotEmpty ? WorkoutSummary.fromJson(payload) : null,
       checkIn: ci,
       body: type == PostType.body && payload.isNotEmpty ? BodyShow.fromJson(payload) : null,
+      report: type == PostType.report && payload.isNotEmpty ? WeekReport.fromJson(payload) : null,
       reactions: {'fire': r['fire'] as int? ?? 0, 'muscle': r['muscle'] as int? ?? 0, 'clap': r['clap'] as int? ?? 0},
       mine: {...((r['mine'] as List?) ?? const []).cast<String>()},
       crewIds: ((r['crew_ids'] as List?) ?? const []).cast<String>(),
@@ -207,6 +209,19 @@ class Community extends ChangeNotifier {
     if (!Backend.I.signedIn) return '로그인이 필요해요';
     try {
       final row = await db.from('posts').insert({'type': 'workout', 'caption': caption, 'payload': s.toJson()}).select('id').single();
+      await _tagCrews(row['id'] as String, crewIds);
+      await loadFeed();
+      return null;
+    } catch (e) {
+      return Backend.errorText(e);
+    }
+  }
+
+  /// 주간 리포트 공유
+  Future<String?> postReport(WeekReport r, String caption, {List<String> crewIds = const []}) async {
+    if (!Backend.I.signedIn) return '로그인이 필요해요';
+    try {
+      final row = await db.from('posts').insert({'type': 'report', 'caption': caption, 'payload': r.toJson()}).select('id').single();
       await _tagCrews(row['id'] as String, crewIds);
       await loadFeed();
       return null;

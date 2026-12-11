@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'body.dart';
 import 'checkin.dart';
+import 'report.dart';
 import 'routine.dart';
 import 'workout.dart';
 
@@ -37,7 +38,7 @@ class UserLite {
   int get hashCode => id?.hashCode ?? name.hashCode;
 }
 
-enum PostType { workout, body, checkin, free }
+enum PostType { workout, body, checkin, free, report }
 
 class WorkoutSummary {
   final String title;
@@ -111,6 +112,7 @@ class Post {
   final String caption;
   final WorkoutSummary? workout;
   final BodyShow? body;
+  final WeekReport? report;
   final CheckIn? checkIn;
   final Map<String, int> reactions;
   final Set<String> mine;
@@ -125,6 +127,7 @@ class Post {
     required this.caption,
     this.workout,
     this.body,
+    this.report,
     this.checkIn,
     Map<String, int>? reactions,
     Set<String>? mine,
