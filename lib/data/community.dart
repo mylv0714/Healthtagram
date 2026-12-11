@@ -622,12 +622,23 @@ class Community extends ChangeNotifier {
     return r == null ? null : Meetup.fromRow(r);
   }
 
-  Future<List<UserLite>> meetupMembers(String id) async {
-    final rows = await db.from('meetup_members').select('user_id, profiles(nickname, palette)').eq('meetup_id', id).order('joined_at', ascending: true);
+  /// 참여자와 출석(번개 시간에 출석 인증) 여부
+  Future<List<(UserLite, bool)>> meetupMembers(String id) async {
+    final rows = await db.from('meetup_members').select('user_id, attended_at, profiles(nickname, palette)').eq('meetup_id', id).order('joined_at', ascending: true);
     return [
       for (final r in rows)
-        UserLite.fromProfile(r['user_id'] as String, (r['profiles'] as Map)['nickname'] as String, (r['profiles'] as Map)['palette'] as int? ?? 0),
+        (
+          UserLite.fromProfile(r['user_id'] as String, (r['profiles'] as Map)['nickname'] as String, (r['profiles'] as Map)['palette'] as int? ?? 0),
+          r['attended_at'] != null,
+        ),
     ];
+  }
+
+  /// 끝난 번개 (참여, 참석) 횟수
+  Future<(int, int)> meetupAttendance(String userId) async {
+    final rows = await db.rpc('meetup_attendance', params: {'uid': userId}) as List;
+    final r = rows.isEmpty ? const <String, dynamic>{} : (rows.first as Map).cast<String, dynamic>();
+    return (r['joined'] as int? ?? 0, r['attended'] as int? ?? 0);
   }
 
   static String _meetupError(Object e) {

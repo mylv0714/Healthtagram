@@ -53,7 +53,8 @@ class MeetupCard extends StatelessWidget {
             ]),
             const SizedBox(height: 3),
             Row(children: [
-              Text('${m.joinedCount}/${m.capacity}명', style: AppText.num(12, weight: FontWeight.w800, color: m.full ? AppColors.fire : AppColors.lime)),
+              Text(m.started ? '출석 ${m.attendedCount}/${m.joinedCount}명' : '${m.joinedCount}/${m.capacity}명',
+                  style: AppText.num(12, weight: FontWeight.w800, color: m.full && !m.started ? AppColors.fire : AppColors.lime)),
               if (showCrew && m.crewName != null) ...[
                 const SizedBox(width: 6),
                 Flexible(child: Text('${m.crewEmblem ?? ''} ${m.crewName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption.copyWith(fontSize: 12))),
@@ -88,7 +89,7 @@ class _MeetupDetail extends StatefulWidget {
 
 class _MeetupDetailState extends State<_MeetupDetail> {
   late Meetup _m = widget.m;
-  List<UserLite>? _members;
+  List<(UserLite, bool)>? _members;
   bool _busy = false;
 
   bool get _host => _m.host.id == Community.I.uid;
@@ -105,7 +106,7 @@ class _MeetupDetailState extends State<_MeetupDetail> {
       if (!mounted) return;
       setState(() {
         if (r[0] != null) _m = r[0] as Meetup;
-        _members = r[1] as List<UserLite>;
+        _members = r[1] as List<(UserLite, bool)>;
       });
     } catch (_) {}
   }
@@ -161,18 +162,21 @@ class _MeetupDetailState extends State<_MeetupDetail> {
           _info(Icons.schedule_rounded, m.whenLabel, m.started ? '진행 중' : null),
           _info(Icons.place_rounded, m.place, null),
           _info(Icons.group_rounded, '${m.joinedCount}/${m.capacity}명', m.full ? '마감' : '${m.left}자리 남음'),
+          if (m.started) _info(Icons.where_to_vote_rounded, '출석 인증 ${m.attendedCount}/${m.joinedCount}명', null),
           if (m.note.isNotEmpty) ...[
             const SizedBox(height: 8),
             SizedBox(width: double.infinity, child: Card2(color: AppColors.surface2, padding: const EdgeInsets.all(14), radius: 16, child: Text(m.note, style: AppText.body))),
           ],
           const SizedBox(height: 16),
           const Text('참여자', style: AppText.label),
+          const SizedBox(height: 2),
+          Text('번개 시간 앞뒤(1시간 전~3시간 후)에 출석 인증하면 ✓ 참석으로 표시돼요', style: AppText.caption.copyWith(fontSize: 11.5)),
           const SizedBox(height: 10),
           if (members == null)
             const SizedBox(height: 56, child: Center(child: CircularProgressIndicator(color: AppColors.lime, strokeWidth: 2)))
           else
             Wrap(spacing: 12, runSpacing: 10, children: [
-              for (final u in members)
+              for (final (u, attended) in members)
                 GestureDetector(
                   onTap: () => Navigator.push(context, UserScreen.route(u)),
                   child: SizedBox(
@@ -181,7 +185,17 @@ class _MeetupDetailState extends State<_MeetupDetail> {
                       Stack(clipBehavior: Clip.none, children: [
                         GradientAvatar(u, size: 44),
                         if (u.id == m.host.id)
-                          const Positioned(right: -4, bottom: -2, child: Text('👑', style: TextStyle(fontSize: 15))),
+                          const Positioned(right: -4, top: -6, child: Text('👑', style: TextStyle(fontSize: 15))),
+                        if (attended)
+                          Positioned(
+                            right: -3,
+                            bottom: -3,
+                            child: Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.lime, border: Border.all(color: AppColors.surface, width: 2)),
+                              child: const Icon(Icons.check_rounded, size: 11, color: Colors.black),
+                            ),
+                          ),
                       ]),
                       const SizedBox(height: 4),
                       Text(u.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption.copyWith(fontSize: 11.5)),

@@ -35,6 +35,13 @@ void main() {
     expect(Meetup.fromRow(meetupRow(soon, joined: 4, cap: 4)).full, isTrue);
   });
 
+  test('번개 출석 인원', () {
+    final m = Meetup.fromRow({...meetupRow(DateTime.now().subtract(const Duration(minutes: 10)), joined: 3), 'attended_count': 2});
+    expect(m.started, isTrue);
+    expect(m.attendedCount, 2);
+    expect(Meetup.fromRow(meetupRow(DateTime.now())).attendedCount, 0);
+  });
+
   test('알림 문장과 종류', () {
     Notice n(String kind, String body) => Notice.fromRow({
           'id': 'n1',

@@ -262,6 +262,9 @@ class Meetup {
   final int joinedCount;
   final bool joined;
 
+  /// 번개 시간에 출석 인증한 참여자 수
+  final int attendedCount;
+
   const Meetup({
     required this.id,
     this.crewId,
@@ -275,6 +278,7 @@ class Meetup {
     this.note = '',
     required this.joinedCount,
     required this.joined,
+    this.attendedCount = 0,
   });
 
   factory Meetup.fromRow(Map<String, dynamic> r) => Meetup(
@@ -290,6 +294,7 @@ class Meetup {
         note: r['note'] as String? ?? '',
         joinedCount: r['joined_count'] as int? ?? 0,
         joined: r['joined'] as bool? ?? false,
+        attendedCount: r['attended_count'] as int? ?? 0,
       );
 
   bool get full => joinedCount >= capacity;

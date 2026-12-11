@@ -24,6 +24,7 @@ class _UserScreenState extends State<UserScreen> {
   int _streak = 0;
   String _bio = '';
   bool _loading = true;
+  (int, int) _meetups = (0, 0);
 
   String get _id => widget.user.id!;
   bool get _isMe => _id == Community.I.uid;
@@ -37,13 +38,14 @@ class _UserScreenState extends State<UserScreen> {
   Future<void> _load() async {
     final cm = Community.I;
     try {
-      final r = await Future.wait([cm.postsOf(_id), cm.countsOf(_id), cm.streakOf(_id), cm.profileOf(_id)]);
+      final r = await Future.wait([cm.postsOf(_id), cm.countsOf(_id), cm.streakOf(_id), cm.profileOf(_id), cm.meetupAttendance(_id)]);
       if (!mounted) return;
       setState(() {
         _posts = r[0] as List<Post>;
         _counts = r[1] as (int, int, int);
         _streak = r[2] as int;
         _bio = (r[3] as Map<String, dynamic>?)?['bio'] as String? ?? '';
+        _meetups = r[4] as (int, int);
         _loading = false;
       });
     } catch (_) {
@@ -83,6 +85,10 @@ class _UserScreenState extends State<UserScreen> {
                   Text(u.name, style: AppText.h3),
                   const SizedBox(width: 8),
                   if (_streak > 0) Tag('🔥 $_streak일 연속 출석', color: AppColors.fire),
+                  if (_meetups.$1 > 0) ...[
+                    const SizedBox(width: 6),
+                    Tag('⚡ 번개 참석 ${_meetups.$2}/${_meetups.$1}', color: AppColors.lime),
+                  ],
                 ]),
               ),
               if (_bio.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 0), child: Text(_bio, style: AppText.body.copyWith(color: AppColors.sub))),
