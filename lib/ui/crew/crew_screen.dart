@@ -8,6 +8,8 @@ import '../../theme/app_theme.dart';
 import '../auth/auth_screen.dart';
 import '../checkin/checkin_sheet.dart';
 import 'meetup_sheets.dart';
+import '../../data/league.dart';
+import 'league_screen.dart';
 import '../widgets/common.dart';
 import 'crew_detail_screen.dart';
 
@@ -109,6 +111,8 @@ class _CrewScreenState extends State<CrewScreen> {
                   else
                     for (final m in cm.meetups.take(5))
                       Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: MeetupCard(m)),
+                  SectionHeader('🏆 크루 대항전', action: '전체 순위', onAction: () => Navigator.push(context, LeagueScreen.route())),
+                  const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: _LeaguePreview()),
                   SectionHeader(cm.myCrews.isEmpty ? '크루 둘러보기' : '다른 크루'),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -144,6 +148,50 @@ class _CrewScreenState extends State<CrewScreen> {
 }
 
 /// 이번 주 크루 챌린지: 크루원 출석 합계 / 목표
+/// 크루 대항전 상위 3팀 + (밖에 있으면) 내 크루
+class _LeaguePreview extends StatefulWidget {
+  const _LeaguePreview();
+  @override
+  State<_LeaguePreview> createState() => _LeaguePreviewState();
+}
+
+class _LeaguePreviewState extends State<_LeaguePreview> {
+  late Future<List<CrewStanding>> _f = Community.I.league();
+  int _crewCount = -1;
+
+  @override
+  Widget build(BuildContext context) {
+    // 크루 가입/탈퇴·새로고침 뒤에는 다시 불러온다
+    if (_crewCount != Community.I.crews.length) {
+      if (_crewCount >= 0) _f = Community.I.league();
+      _crewCount = Community.I.crews.length;
+    }
+    return FutureBuilder<List<CrewStanding>>(
+      future: _f,
+      builder: (context, snap) {
+        final list = snap.data ?? const <CrewStanding>[];
+        if (snap.connectionState != ConnectionState.done) return const SizedBox(height: 60);
+        if (list.isEmpty) {
+          return Card2(
+            padding: const EdgeInsets.all(16),
+            child: Text('2명 이상 모인 크루가 출석하면 이번 주 순위가 생겨요', style: AppText.caption.copyWith(fontSize: 13)),
+          );
+        }
+        final mine = {for (final c in Community.I.myCrews) c.id};
+        final rows = <(int, CrewStanding)>[for (var i = 0; i < list.length && i < 3; i++) (i + 1, list[i])];
+        for (var i = 3; i < list.length; i++) {
+          if (mine.contains(list[i].crewId)) rows.add((i + 1, list[i]));
+        }
+        return Card2(
+          padding: const EdgeInsets.all(6),
+          onTap: () => Navigator.push(context, LeagueScreen.route()),
+          child: Column(children: [for (final (r, s) in rows) LeagueRow(r, s, mine: mine.contains(s.crewId))]),
+        );
+      },
+    );
+  }
+}
+
 class _ChallengeBanner extends StatelessWidget {
   final Crew c;
   const _ChallengeBanner(this.c);
